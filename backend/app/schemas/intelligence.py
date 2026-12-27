@@ -1,6 +1,7 @@
 """Schemas for extracted company intelligence, leadership, and contact info."""
 
 import re
+from typing import Literal
 
 from pydantic import BaseModel, EmailStr, Field, HttpUrl, field_validator
 
@@ -22,6 +23,14 @@ class LeadershipMember(BaseModel):
         default=None,
         description="Page or search result URL where this person was identified.",
     )
+
+    @field_validator("name")
+    @classmethod
+    def _validate_non_blank_name(cls, value: str) -> str:
+        cleaned = " ".join(value.split())
+        if not cleaned:
+            raise ValueError("LeadershipMember name cannot be empty or whitespace-only.")
+        return cleaned
 
 
 class ContactInformation(BaseModel):
@@ -59,6 +68,10 @@ class CompanyIntelligence(BaseModel):
         ge=0.0,
         le=1.0,
         description="Extraction confidence between 0 and 1; None if not yet scored.",
+    )
+    extraction_status: Literal["complete", "incomplete", "unavailable"] = Field(
+        default="unavailable",
+        description="Distinguishes complete extraction from incomplete or unavailable.",
     )
     sources: list[SourceEvidence] = Field(default_factory=list)
 

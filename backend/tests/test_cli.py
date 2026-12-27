@@ -17,22 +17,28 @@ def test_cli_help_exits_zero(capsys: pytest.CaptureFixture[str]) -> None:
     assert "--domains" in captured.out
 
 
-def test_cli_domains_reports_phase_1_not_implemented(
+def test_cli_domains_reports_missing_credentials_without_api_key(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """--domains should validate inputs and clearly report Phase 1 non-implementation."""
+    """--domains without API keys should fail cleanly without fabricating output.json."""
     db_file = tmp_path / "cli_test.db"
+    out_file = tmp_path / "output.json"
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_file.as_posix()}")
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("GROQ_API_KEY", "")
     clear_settings_cache()
 
-    exit_code = main(["--domains", "postman.com", "supabase.com", "vapi.ai"])
+    exit_code = main(
+        ["--domains", "postman.com", "supabase.com", "vapi.ai", "--output", str(out_file)]
+    )
     clear_settings_cache()
 
     assert exit_code == 1
+    assert not out_file.exists()
     captured = capsys.readouterr()
-    assert "not_implemented" in captured.out
+    assert "MISSING_API_CREDENTIALS" in captured.out
     assert "postman.com" in captured.out
     assert "supabase.com" in captured.out
     assert "vapi.ai" in captured.out

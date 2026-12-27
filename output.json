@@ -1,0 +1,699 @@
+{
+  "job_id": "c31fa8e8-30a5-48fd-9b2b-f7b983fca9f2",
+  "domains": [
+    "postman.com",
+    "supabase.com",
+    "vapi.ai"
+  ],
+  "status": "completed",
+  "results": [
+    {
+      "domain": "vapi.ai",
+      "status": "completed",
+      "intelligence": {
+        "company_name": "Vapi",
+        "domain": "vapi.ai",
+        "company_overview": "Vapi is a unified voice AI platform that provides real-time audio infrastructure and orchestration tools for developers and enterprises. It enables businesses to build, test, and deploy custom voice agents at scale.",
+        "target_audience_icp": "Developers, engineering teams, and enterprises seeking to build, scale, and monitor custom voice AI agents.",
+        "contact_info": {
+          "emails": [],
+          "emails_availability": "confirmed_empty",
+          "contact_page_url": "https://vapi.ai/sales"
+        },
+        "leadership": [],
+        "leadership_availability": "confirmed_empty",
+        "confidence_score": 0.667,
+        "extraction_status": "complete",
+        "sources": [
+          {
+            "url": "https://vapi.ai/sales",
+            "page_category": "contact",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/vapi-ai",
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/",
+            "page_category": "home",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/vapi-ai",
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/",
+            "page_category": "home",
+            "field_name": "company_overview",
+            "excerpt": "\"When Ring customers call in, they expect fast, high-quality support. We went from zero to production in two weeks, and 100% of our inbound volume now runs through Vapi. Most importantly, we've maintained our high bar of support for our customers and CSAT scores have improved.\"\n\nJason Mitura\n\nVP of ",
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/pricing",
+            "page_category": "pricing",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/vapi-ai",
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/platform",
+            "page_category": "product",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/vapi-ai",
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/platform",
+            "page_category": "product",
+            "field_name": "company_overview",
+            "excerpt": "Platform\n\nBuild voice agents\n\nthat scale\n\nAll the control of code. None of the infrastructure overhead.\n\nDeveloper-first\n\nBuilt for developers, ready for business.\n\nResponses in under 500ms for seamless, real-time conversation.\n\nINTRO TO AGENTS\n\nTurn-taking, human-like voices, and custom pronunciati",
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/customers",
+            "page_category": "customers",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/vapi-ai",
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/careers",
+            "page_category": "careers",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/vapi-ai",
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/blog",
+            "page_category": "blog",
+            "field_name": "leadership",
+            "excerpt": "AUG 06, 2026 Driving the future of Voice: Meet Vapi's New VP of Product",
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/blog",
+            "page_category": "blog",
+            "field_name": "leadership",
+            "excerpt": "JUL 02, 2026 Meet Jayson Noland, Vapi's New CFO and The Numbers Leader Betting Big on Voice",
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/blog",
+            "page_category": "blog",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/vapi-ai",
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/agent-loop",
+            "page_category": "other",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/vapi-ai",
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/sales",
+            "page_category": "contact",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/",
+            "page_category": "home",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/pricing",
+            "page_category": "pricing",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/platform",
+            "page_category": "product",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/customers",
+            "page_category": "customers",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/careers",
+            "page_category": "careers",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/blog",
+            "page_category": "blog",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/agent-loop",
+            "page_category": "other",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/get-started?intent=login&src=top_nav_bar",
+            "page_category": "other",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/get-started?intent=signup&src=top_nav_bar",
+            "page_category": "other",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          }
+        ]
+      },
+      "pages_discovered": 10,
+      "pages_crawled": 10,
+      "token_usage": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "prompt_tokens": 5603,
+        "completion_tokens": 284,
+        "total_tokens": 5887,
+        "estimated_cost_usd": null
+      },
+      "error": null,
+      "started_at": "2026-12-27T18:56:38.651151Z",
+      "completed_at": "2026-12-27T18:56:44.660924Z"
+    },
+    {
+      "domain": "supabase.com",
+      "status": "completed",
+      "intelligence": {
+        "company_name": "Supabase",
+        "domain": "supabase.com",
+        "company_overview": "Supabase is an open-source Firebase alternative that provides developers with a scalable Postgres database, authentication, instant APIs, edge functions, real-time subscriptions, and storage. It serves developers, startups, and enterprises looking to build secure full-stack applications quickly.",
+        "target_audience_icp": "Software developers, engineers, indie founders, and enterprises building applications that require a scalable backend and Postgres database.",
+        "contact_info": {
+          "emails": [
+            "legal@supabase.com",
+            "privacy@supabase.com",
+            "abuse@supabase.com",
+            "security@supabase.com",
+            "help-events@supabase.com"
+          ],
+          "emails_availability": "available",
+          "contact_page_url": "https://supabase.com/contact-us"
+        },
+        "leadership": [
+          {
+            "name": "Tracy Lane",
+            "role": null,
+            "linkedin_url": null,
+            "source_url": "https://supabase.com/contact-us"
+          }
+        ],
+        "leadership_availability": "available",
+        "confidence_score": 0.88,
+        "extraction_status": "complete",
+        "sources": [
+          {
+            "url": "https://supabase.com/company",
+            "page_category": "about",
+            "field_name": "leadership",
+            "excerpt": "Ankit Jain Infinitus Founder",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/company",
+            "page_category": "about",
+            "field_name": "leadership",
+            "excerpt": "Infinitus Founder",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/company",
+            "page_category": "about",
+            "field_name": "leadership",
+            "excerpt": "Ben Tossell Makerpad Founder",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/company",
+            "page_category": "about",
+            "field_name": "leadership",
+            "excerpt": "Makerpad Founder",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/company",
+            "page_category": "about",
+            "field_name": "leadership",
+            "excerpt": "Chris Nguyen LogDNA Founder",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/company",
+            "page_category": "about",
+            "field_name": "leadership",
+            "excerpt": "LogDNA Founder",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/company",
+            "page_category": "about",
+            "field_name": "leadership",
+            "excerpt": "Guillermo Rauch Vercel Founder",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/company",
+            "page_category": "about",
+            "field_name": "leadership",
+            "excerpt": "Vercel Founder",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/company",
+            "page_category": "about",
+            "field_name": "leadership",
+            "excerpt": "Jason Warner GitHub CTO",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/company",
+            "page_category": "about",
+            "field_name": "leadership",
+            "excerpt": "GitHub CTO",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/company",
+            "page_category": "about",
+            "field_name": "company_overview",
+            "excerpt": "Join one of the world's fastest growing open source communities.\n\n10,000,000+\n\nRegistered developers\n\n100,000+\n\nGitHub stars\n\n200,000+\n\nFollowers\n\n50,000+\n\nSupaTroopers\n\nWith developer signups from the world's leading brands.\n\nOur investors\n\nWe've raised $1 billion in funding, backed by some of the ",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/contact-us",
+            "page_category": "contact",
+            "field_name": "contact_info.emails",
+            "excerpt": "Extracted emails: legal@supabase.com, privacy@supabase.com, abuse@supabase.com, security@supabase.com, help-events@supabase.com",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/",
+            "page_category": "home",
+            "field_name": "company_overview",
+            "excerpt": "Build in a weekendScale to millions\n\nStart your project with a Postgres database. Add Authentication, Data APIs, Edge Functions, Realtime Data, Storage, and Vector embeddings.\n\nStay productive and manage your app\n\nwithout leaving the dashboard\n\nUse Supabase with React\n\nimport { createClient } from '",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/features",
+            "page_category": "product",
+            "field_name": "company_overview",
+            "excerpt": "Everything you need to build and ship your next project.\n\nEnhance applications with OpenAI and Hugging Face integrations.\n\nTeach your coding agent to build and debug on Supabase.\n\nLarge-scale analytics using Apache Iceberg format.\n\nCustomize authentication flows with serverless functions.\n\nControl t",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/solutions/ai-builders",
+            "page_category": "product",
+            "field_name": "company_overview",
+            "excerpt": "- We chose Supabase because it's extremely user friendly and covers all the needs to build full-stack applications.Anton OsikaLovable - CEO\n\n- Supabase is awesome. Supabase is the key database integration that we have...because it\u2019s the best product in the world for storing and retrieving data.Eric ",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/solutions/no-code",
+            "page_category": "product",
+            "field_name": "company_overview",
+            "excerpt": "- We chose Supabase because it's extremely user friendly and covers all the needs to build full-stack applications.Anton OsikaLovable - CEO\n\n- Supabase is awesome. Supabase is the key database integration that we have...because it\u2019s the best product in the world for storing and retrieving data.Eric ",
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/company",
+            "page_category": "about",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/contact-us",
+            "page_category": "contact",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/support",
+            "page_category": "contact",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/contact/sales",
+            "page_category": "contact",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/",
+            "page_category": "home",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/pricing",
+            "page_category": "pricing",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/solutions/enterprise",
+            "page_category": "pricing",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/features",
+            "page_category": "product",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/solutions/ai-builders",
+            "page_category": "product",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/solutions/no-code",
+            "page_category": "product",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          }
+        ]
+      },
+      "pages_discovered": 10,
+      "pages_crawled": 10,
+      "token_usage": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "prompt_tokens": 10782,
+        "completion_tokens": 377,
+        "total_tokens": 11159,
+        "estimated_cost_usd": null
+      },
+      "error": null,
+      "started_at": "2026-12-27T18:56:44.698240Z",
+      "completed_at": "2026-12-27T18:56:55.603458Z"
+    },
+    {
+      "domain": "postman.com",
+      "status": "completed",
+      "intelligence": {
+        "company_name": "Postman",
+        "domain": "postman.com",
+        "company_overview": "Postman is an API platform for building and using APIs that simplifies each step of the API lifecycle. It streamlines collaboration for developers, teams, and enterprises to create better APIs faster.",
+        "target_audience_icp": "Developers, QA engineers, API and platform teams, and security and governance teams ranging from individual developers to enterprise organizations managing APIs at scale.",
+        "contact_info": {
+          "emails": [
+            "info@postman.com",
+            "info-jp@postman.com",
+            "help@postman.com"
+          ],
+          "emails_availability": "available",
+          "contact_page_url": "https://www.postman.com/company/contact-us/"
+        },
+        "leadership": [
+          {
+            "name": "Abhinav Asthana",
+            "role": "CEO and co-founder",
+            "linkedin_url": null,
+            "source_url": "https://www.postman.com/company/about-postman/"
+          },
+          {
+            "name": "Ankit Sobti",
+            "role": null,
+            "linkedin_url": null,
+            "source_url": "https://www.postman.com/company/about-postman/"
+          },
+          {
+            "name": "Abhijit Kane",
+            "role": null,
+            "linkedin_url": null,
+            "source_url": "https://www.postman.com/company/about-postman/"
+          }
+        ],
+        "leadership_availability": "available",
+        "confidence_score": 0.8,
+        "extraction_status": "complete",
+        "sources": [
+          {
+            "url": "https://www.postman.com/company/about-postman/",
+            "page_category": "about",
+            "field_name": "contact_info.emails",
+            "excerpt": "Extracted emails: info@postman.com, info-jp@postman.com",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/company/about-postman/",
+            "page_category": "about",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/postman-platform",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/company/about-postman/",
+            "page_category": "about",
+            "field_name": "company_overview",
+            "excerpt": "About Postman\n\nPostman is an API platform for building and using APIs. Postman simplifies each step of the API lifecycle and streamlines collaboration so you can create better APIs\u2014faster.\n\nThe founders\n\nPostman started simply as a side project to solve a specific problem: Abhinav Asthana, Postman's",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/company/contact-sales/",
+            "page_category": "contact",
+            "field_name": "contact_info.emails",
+            "excerpt": "Extracted emails: help@postman.com",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/company/contact-sales/",
+            "page_category": "contact",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/postman-platform",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/company/contact-us/",
+            "page_category": "contact",
+            "field_name": "contact_info.emails",
+            "excerpt": "Extracted emails: info@postman.com, info-jp@postman.com",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/company/contact-us/",
+            "page_category": "contact",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/postman-platform",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/",
+            "page_category": "home",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/postman-platform",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/",
+            "page_category": "home",
+            "field_name": "company_overview",
+            "excerpt": "API engineering\n\nfor your agents\n\nMove from development to production faster, with higher accuracy\n\nand fewer tokens. Context, simulation, and verification for every agent.\n\nWorks with Claude Code, Cursor, Codex and other coding agents\n\nNot your OS? Download for Windows ARM64, Mac (Intel Chip, Apple",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/pricing/",
+            "page_category": "pricing",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/postman-platform",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/postman-enterprise/",
+            "page_category": "pricing",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/postman-platform",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/product/",
+            "page_category": "product",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/postman-platform",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/product/",
+            "page_category": "product",
+            "field_name": "company_overview",
+            "excerpt": "API engineering\n\nfor your agents\n\nPostman is the AI-native platform for API engineering. Give your agents the skills, context, and security to go from development to production faster, with higher accuracy and fewer tokens.\n\nPostman platform capabilities\n\nAPI documentation\n\nAPI collaboration\n\nAPI te",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/product/integrations/",
+            "page_category": "product",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/postman-platform",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/product/integrations/",
+            "page_category": "product",
+            "field_name": "company_overview",
+            "excerpt": "Postman CLI\n\nby Postman\n\nRun the api-testing and api-mocking skills from your terminal or CI/CD. Install it:\n\nnpm install -g postman-cli\n\nClaude Code\n\nby Postman\n\nLoad Postman's skills into Claude Code so it can build, test, and mock in your repo:\n\nclaude plugin marketplace add anthropics/claude-plu",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/product/spec-hub/",
+            "page_category": "product",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/postman-platform",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/product/spec-hub/",
+            "page_category": "product",
+            "field_name": "company_overview",
+            "excerpt": "Design & Build\n\nSpec Hub\n\nDesign, standardize, and govern API specifications with multi-format\n\ndesigner, built-in governance, and AI that knows your standards.\n\nTrusted by teams at\n\nGo from API design to delivery\n\nMulti-format API design\n\nDesign REST, event-driven, GraphQL, and gRPC APIs, with supp",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/product/workspaces/",
+            "page_category": "product",
+            "field_name": "company_profile",
+            "excerpt": "Company LinkedIn: https://www.linkedin.com/company/postman-platform",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/product/workspaces/",
+            "page_category": "product",
+            "field_name": "company_overview",
+            "excerpt": "Build\n\nWork in Git, next to the code.\n\nDevelopers and their agents keep specs, collections, tests, and mocks with the code, and run them locally and in CI.\n\nDesign & Build\n\nPostman Workspaces is the home for trusted API context for agents and humans, so teams find what already exists, build on versi",
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/company/about-postman/",
+            "page_category": "about",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/company/contact-sales/",
+            "page_category": "contact",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/company/contact-us/",
+            "page_category": "contact",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/",
+            "page_category": "home",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/pricing/",
+            "page_category": "pricing",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/postman-enterprise/",
+            "page_category": "pricing",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/product/",
+            "page_category": "product",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/product/integrations/",
+            "page_category": "product",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/product/spec-hub/",
+            "page_category": "product",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          },
+          {
+            "url": "https://www.postman.com/product/workspaces/",
+            "page_category": "product",
+            "field_name": "llm_citation",
+            "excerpt": null,
+            "source_type": "website"
+          }
+        ]
+      },
+      "pages_discovered": 10,
+      "pages_crawled": 10,
+      "token_usage": {
+        "provider": "gemini",
+        "model": "gemini-3.5-flash-lite",
+        "prompt_tokens": 11642,
+        "completion_tokens": 531,
+        "total_tokens": 12173,
+        "estimated_cost_usd": null
+      },
+      "error": null,
+      "started_at": "2026-12-27T18:56:55.640985Z",
+      "completed_at": "2026-12-27T18:57:03.292598Z"
+    }
+  ],
+  "total_token_usage": {
+    "provider": "gemini",
+    "model": "gemini-3.5-flash-lite",
+    "prompt_tokens": 28027,
+    "completion_tokens": 1192,
+    "total_tokens": 29219,
+    "estimated_cost_usd": null
+  },
+  "error": null,
+  "created_at": "2026-12-27T18:56:03.930218Z",
+  "updated_at": "2026-12-27T18:57:03.469709Z"
+}

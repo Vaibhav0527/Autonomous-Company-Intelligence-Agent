@@ -11,18 +11,22 @@ from pathlib import Path
 from typing import Any
 
 from backend.app.core.config import get_settings
-from backend.app.core.exceptions import DomainValidationError, NotImplementedPhaseError
+from backend.app.core.exceptions import ConfigurationError, DomainValidationError
 from backend.app.core.logging import configure_logging, get_logger
 from backend.app.crawler.playwright_crawler import DomainCrawlResult, PlaywrightCrawler
 from backend.app.database.session import init_db
+from backend.app.intelligence.llm_client import create_llm_client
+from backend.app.intelligence.service import run_research_job
 from backend.app.processing.pipeline import PreprocessingBatchResult, preprocess_crawl_result
-from backend.app.schemas.common import StructuredError
+from backend.app.schemas.common import DomainStatus, JobStatus, StructuredError
+from backend.app.schemas.job import ResearchJob, ResearchResult
 from backend.app.utils.domain import validate_domain
 
 logger = get_logger(__name__)
 
 DEFAULT_CRAWL_OUTPUT = "outputs/crawl_results.json"
 DEFAULT_PREPROCESS_OUTPUT = "outputs/preprocess_results.json"
+DEFAULT_RESEARCH_OUTPUT = "outputs/output.json"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -362,30 +366,61 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
         return 0 if any(r.homepage_success for r in results) else 1
 
-    # Full research pipeline (LLM extraction) is not implemented in Phase 1/2.
-    phase_notice = NotImplementedPhaseError(
-        "Full autonomous research (LLM extraction) is not implemented yet. "
-        "Use --crawl-only for Phase 2 crawling.",
-        details={
-            "phase": 2,
-            "validated_domains": valid_domains,
-            "invalid_domains": [r.domain for r in invalid_results],
-            "planned_output": args.output or "outputs/output.json",
-        },
-    )
-    logger.warning(phase_notice.message, extra=phase_notice.details)
-    print(
-        json.dumps(
-            {
-                "status": "not_implemented",
-                "error_code": phase_notice.error_code,
-                "message": phase_notice.message,
-                "validated_domains": valid_domains,
-                "invalid_domains": [
-                    r.error.model_dump(mode="json") for r in invalid_results if r.error
-                ],
-            },
-            indent=2,
+    # Phase 4 end-to-end research pipeline (Crawl -> Preprocess -> LLM Extraction).
+    try:
+        llm_client = create_llm_client(settings)
+    except ConfigurationError as exc:
+        logger.warning(exc.message, extra={"error_code": exc.error_code})
+        print(
+            json.dumps(
+                {
+                    "status": "error",
+                    "error_code": exc.error_code,
+                    "message": exc.message,
+                    "validated_domains": valid_domains,
+                    "invalid_domains": [
+                        r.error.model_dump(mode="json") for r in invalid_results if r.error
+                    ],
+                },
+                indent=2,
+            )
+        )
+        return 1
+
+    output_path = Path(args.output or DEFAULT_RESEARCH_OUTPUT)
+    invalid_research_results = [
+        ResearchResult(
+            domain=r.domain,
+            status=DomainStatus.FAILED,
+            error=r.error,
+        )
+        for r in invalid_results
+    ]
+    total_domains = len(valid_domains) + len(invalid_research_results)
+
+    def _on_research_progress(job: ResearchJob) -> None:
+        _atomic_write_json(output_path, job.model_dump(mode="json"))
+        latest = job.results[-1] if job.results else None
+        if latest is not None:
+            print(
+                f"[{len(job.results)}/{total_domains}] {latest.domain}: {latest.status.value} "
+                f"(tokens={latest.token_usage.total_tokens})",
+                file=sys.stderr,
+            )
+
+    job = asyncio.run(
+        run_research_job(
+            valid_domains,
+            invalid_research_results,
+            settings=settings,
+            llm_client=llm_client,
+            max_pages=args.max_pages,
+            max_depth=args.max_depth,
+            max_input_tokens=args.max_tokens,
+            on_result_complete=_on_research_progress,
         )
     )
-    return 1
+    final_payload = job.model_dump(mode="json")
+    _atomic_write_json(output_path, final_payload)
+    print(json.dumps(final_payload, indent=2))
+    return 0 if job.status in (JobStatus.COMPLETED, JobStatus.PARTIAL_FAILURE) else 1

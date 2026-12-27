@@ -25,7 +25,8 @@ def test_api_health_endpoint(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) ->
     """GET /api/health should return ok status and database connectivity without secrets."""
     db_file = tmp_path / "api_health.db"
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{db_file.as_posix()}")
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "")
+    monkeypatch.setenv("GROQ_API_KEY", "")
     clear_settings_cache()
 
     app = create_app()

@@ -161,15 +161,25 @@ def extract_linkedin_urls_from_html(
 
 
 def _is_inside_testimonial(tag: Tag) -> bool:
-    """Return True if tag or any ancestor is a quote/testimonial container."""
+    """Return True if tag, ancestor, or parent card is a quote/testimonial container."""
+    if tag.name in ("html", "body", "main"):
+        return False
     current: Tag | None = tag
-    while current is not None and isinstance(current, Tag):
+    for depth in range(5):
+        if current is None or not isinstance(current, Tag):
+            break
         if current.name in ("blockquote", "q"):
             return True
         classes = " ".join(str(c) for c in (current.get("class") or []))
         elem_id = str(current.get("id") or "")
         if _TESTIMONIAL_MARKERS.search(f"{classes} {elem_id}"):
             return True
+        # If an immediate parent card (div/li/article, < 500 chars) contains a quote,
+        # treat attribution children inside that card as testimonial attribution.
+        if depth == 1 and current.name in ("div", "li", "article"):
+            parent_text = " ".join(current.get_text(" ", strip=True).split())
+            if len(parent_text) <= 500 and any(q in parent_text for q in ('"', "“", "”")):
+                return True
         current = current.parent if isinstance(current.parent, Tag) else None
     return False
 
@@ -187,7 +197,7 @@ def _extract_leadership_relationships(soup: BeautifulSoup, base_url: str) -> lis
     seen: set[str] = set()
 
     # Check leaf-most card containers first so outer wrappers don't swallow individual cards.
-    candidates = leadership_soup.find_all(["li", "tr", "article", "div", "section"])
+    candidates = leadership_soup.find_all(["p", "li", "tr", "article", "div", "section"])
     for container in candidates:
         if not isinstance(container, Tag):
             continue

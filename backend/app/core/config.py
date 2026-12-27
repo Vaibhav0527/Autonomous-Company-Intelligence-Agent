@@ -28,7 +28,7 @@ class Settings(BaseSettings):
 
     # LLM settings
     LLM_PROVIDER: Literal["gemini", "groq"] = "gemini"
-    LLM_MODEL: str = "gemini-2.5-flash"
+    LLM_MODEL: str = "gemini-3.5-flash-lite"
 
     # Database
     DATABASE_URL: str = "sqlite:///./outputs/leadscope.db"
