@@ -257,51 +257,39 @@ def test_cli_end_to_end_persists_partial_failure_json(
     monkeypatch.setenv("GEMINI_API_KEY", "AIzaTestKey1234567890")
     clear_settings_cache()
 
-    async def _fake_crawl_domains(self, domains, **kwargs):
-        on_done = kwargs.get("on_domain_complete")
-        res = DomainCrawlResult(
-            domain="acme.ai",
-            homepage_success=True,
-            crawled_pages=[
-                CrawledPage(
-                    url="https://acme.ai/about",
-                    domain="acme.ai",
-                    category=PageCategory.ABOUT,
-                    status_code=200,
-                    success=True,
-                    html_content=(
-                        "<html><body><main>"
-                        "<p>Acme builds APIs. Developers use Acme daily.</p>"
-                        "<p>Target audience: SaaS engineers.</p>"
-                        "</main></body></html>"
-                    ),
-                )
-            ],
-        )
-        if on_done:
-            await on_done(res)
-        return [res]
+    from backend.app.schemas.intelligence import CompanyIntelligence
+    from backend.app.schemas.job import ResearchResult
 
-    stub_client = _StubLLMClient(
-        [
-            json.dumps(
-                {
-                    "company_name": "Acme",
-                    "company_overview": (
-                        "Acme builds APIs. Developers use Acme daily."
-                    ),
-                    "target_audience_icp": "SaaS engineers",
-                    "contact_emails": [],
-                    "leadership": [],
-                    "source_urls": ["https://acme.ai/about"],
-                }
-            )
-        ]
-    )
+    async def _fake_run_domain(self, raw_domain: str, *, max_pages: int | None = None):
+        return ResearchResult(
+            domain=raw_domain,
+            status=DomainStatus.COMPLETED,
+            intelligence=CompanyIntelligence(
+                company_name="Acme",
+                domain=raw_domain,
+                company_overview="Acme builds APIs. Developers use Acme daily.",
+                target_audience_icp="SaaS engineers",
+                extraction_status="complete",
+                confidence_score=0.75,
+            ),
+            pages_discovered=1,
+            pages_crawled=1,
+            pages_visited=1,
+            token_usage=TokenUsage(
+                provider="gemini",
+                model="gemini-3.5-flash-lite",
+                prompt_tokens=100,
+                completion_tokens=50,
+                total_tokens=150,
+                llm_requests=1,
+            ),
+        )
+
+    stub_client = _StubLLMClient([])
 
     monkeypatch.setattr(
-        "backend.app.crawler.playwright_crawler.PlaywrightCrawler.crawl_domains",
-        _fake_crawl_domains,
+        "backend.app.agents.research_graph.AdaptiveResearchWorkflow.run_domain",
+        _fake_run_domain,
     )
     monkeypatch.setattr("backend.app.cli.create_llm_client", lambda s: stub_client)
 

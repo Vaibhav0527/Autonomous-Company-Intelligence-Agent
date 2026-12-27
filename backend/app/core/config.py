@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     REQUEST_TIMEOUT: int = Field(default=30, ge=5, le=180)
     MAX_RETRIES: int = Field(default=3, ge=0, le=10)
     MAX_INPUT_TOKENS: int = Field(default=12000, ge=500, le=200000)
+    MAX_LLM_REQUESTS_PER_DOMAIN: int = Field(default=3, ge=1, le=10)
+    MAX_SEARCH_REQUESTS_PER_DOMAIN: int = Field(default=5, ge=0, le=20)
+    MAX_AGENT_STEPS: int = Field(default=15, ge=7, le=50)
     RESPECT_ROBOTS_TXT: bool = True
 
     # Logging
@@ -106,6 +109,7 @@ class Settings(BaseSettings):
             "request_timeout": self.REQUEST_TIMEOUT,
             "max_retries": self.MAX_RETRIES,
             "max_input_tokens": self.MAX_INPUT_TOKENS,
+            "max_agent_steps": self.MAX_AGENT_STEPS,
             "log_level": self.LOG_LEVEL,
         }
 

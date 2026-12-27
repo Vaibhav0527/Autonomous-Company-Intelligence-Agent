@@ -107,6 +107,9 @@ def compute_confidence_score(
 
     # Cap confidence when leadership & personal LinkedIn profiles are absent.
     if not intelligence.leadership and not has_grounded_linkedin:
+        cap = 0.65 if not has_grounded_emails else 0.72
+        raw_total = min(raw_total, cap)
+    elif intelligence.leadership and not has_grounded_linkedin:
         raw_total = min(raw_total, 0.85)
     if not intelligence.company_overview and not intelligence.target_audience_icp:
         raw_total = min(raw_total, 0.35)

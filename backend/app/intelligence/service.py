@@ -1,30 +1,82 @@
-"""End-to-end intelligence pipeline orchestrating crawl, preprocessing, and LLM extraction."""
+"""End-to-end intelligence pipeline orchestrating LangGraph, Playwright, and Tavily."""
 
+import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime
 
+from backend.app.agents.research_graph import AdaptiveResearchWorkflow
 from backend.app.core.config import Settings, get_settings
 from backend.app.core.exceptions import LeadScopeError
 from backend.app.crawler.playwright_crawler import DomainCrawlResult, PlaywrightCrawler
 from backend.app.intelligence.extractor import extract_intelligence_from_batch
-from backend.app.intelligence.llm_client import LLMClient, create_llm_client
+from backend.app.intelligence.llm_client import (
+    LLMClient,
+    create_llm_client,
+    estimate_cost_usd_exact,
+)
+from backend.app.intelligence.tavily_search import SearchClient, create_search_client
 from backend.app.processing.pipeline import preprocess_crawl_result
 from backend.app.schemas.common import DomainStatus, JobStatus, StructuredError, TokenUsage
 from backend.app.schemas.job import ResearchJob, ResearchResult
 
 
 def _aggregate_job_tokens(results: Sequence[ResearchResult]) -> TokenUsage:
-    usages = [r.token_usage for r in results if r.token_usage.total_tokens > 0]
+    usages = [
+        r.token_usage
+        for r in results
+        if r.token_usage.total_tokens > 0
+        or r.token_usage.llm_requests > 0
+        or r.token_usage.search_requests > 0
+    ]
     if not usages:
-        return TokenUsage()
-    costs = [u.estimated_cost_usd for u in usages if u.estimated_cost_usd is not None]
+        return TokenUsage(estimated_search_cost_usd=0.0)
+    exact_costs: list[float] = []
+    has_unknown_llm_cost = False
+    for u in usages:
+        exact = (
+            estimate_cost_usd_exact(u.model, u.prompt_tokens, u.completion_tokens)
+            if u.model
+            else None
+        )
+        if exact is None:
+            exact = u.estimated_cost_usd
+        if exact is None:
+            if u.llm_requests > 0 or u.total_tokens > 0:
+                has_unknown_llm_cost = True
+        else:
+            exact_costs.append(exact)
+
+    total_search = sum(u.search_requests for u in usages)
+    s_costs = [
+        u.estimated_search_cost_usd for u in usages if u.estimated_search_cost_usd is not None
+    ]
+    has_unknown_search_cost = any(
+        u.search_requests > 0 and u.estimated_search_cost_usd is None for u in usages
+    )
+    est_search_cost: float | None
+    if total_search == 0:
+        est_search_cost = 0.0
+    elif has_unknown_search_cost or not s_costs:
+        est_search_cost = None
+    else:
+        est_search_cost = round(sum(s_costs), 8)
+
+    providers = [u.provider for u in usages if u.provider]
+    models = [u.model for u in usages if u.model]
+    pricing_sources = [u.pricing_source for u in usages if u.pricing_source]
     return TokenUsage(
-        provider=usages[0].provider,
-        model=usages[0].model,
+        provider=providers[0] if providers else None,
+        model=models[0] if models else None,
         prompt_tokens=sum(u.prompt_tokens for u in usages),
         completion_tokens=sum(u.completion_tokens for u in usages),
         total_tokens=sum(u.total_tokens for u in usages),
-        estimated_cost_usd=round(sum(costs), 6) if costs else None,
+        llm_requests=sum(u.llm_requests for u in usages),
+        search_requests=total_search,
+        estimated_cost_usd=(
+            None if has_unknown_llm_cost else (round(sum(exact_costs), 8) if exact_costs else None)
+        ),
+        estimated_search_cost_usd=est_search_cost,
+        pricing_source=pricing_sources[0] if pricing_sources else None,
     )
 
 
@@ -54,6 +106,8 @@ async def extract_domain_from_crawl(
             status=DomainStatus.FAILED,
             pages_discovered=len(crawl_result.discovered_pages),
             pages_crawled=len(crawl_result.crawled_pages),
+            pages_visited=sum(1 for p in crawl_result.crawled_pages if p.success),
+            duration_ms=crawl_result.elapsed_ms,
             error=crawl_result.error
             or StructuredError(
                 error_code="CRAWL_FAILED",
@@ -79,6 +133,8 @@ async def extract_domain_from_crawl(
                 intelligence=outcome.intelligence,
                 pages_discovered=len(crawl_result.discovered_pages),
                 pages_crawled=len(crawl_result.crawled_pages),
+                pages_visited=sum(1 for p in crawl_result.crawled_pages if p.success),
+                duration_ms=crawl_result.elapsed_ms,
                 token_usage=outcome.token_usage,
                 error=StructuredError(
                     error_code="EXTRACTION_UNAVAILABLE",
@@ -96,6 +152,8 @@ async def extract_domain_from_crawl(
             intelligence=outcome.intelligence,
             pages_discovered=len(crawl_result.discovered_pages),
             pages_crawled=len(crawl_result.crawled_pages),
+            pages_visited=sum(1 for p in crawl_result.crawled_pages if p.success),
+            duration_ms=crawl_result.elapsed_ms,
             token_usage=outcome.token_usage,
             started_at=started_at,
             completed_at=datetime.now(UTC),
@@ -140,14 +198,16 @@ async def run_research_job(
     *,
     settings: Settings | None = None,
     llm_client: LLMClient | None = None,
+    search_client: SearchClient | None = None,
     max_pages: int | None = None,
     max_depth: int | None = None,
     max_input_tokens: int | None = None,
     on_result_complete: Callable[[ResearchJob], Awaitable[None] | None] | None = None,
 ) -> ResearchJob:
-    """Execute end-to-end research across domains with independent failure isolation."""
+    """Execute end-to-end adaptive LangGraph research with per-domain isolation."""
     cfg = settings or get_settings()
     client = llm_client or create_llm_client(cfg)
+    tavily = search_client if search_client is not None else create_search_client(cfg)
 
     all_domains = [r.domain for r in invalid_results] + list(valid_domains)
     job = ResearchJob(
@@ -166,28 +226,31 @@ async def run_research_job(
         job.updated_at = datetime.now(UTC)
         return job
 
-    async def _on_crawl_done(crawl_res: DomainCrawlResult) -> None:
-        res = await extract_domain_from_crawl(
-            crawl_res,
-            client,
+    sem = asyncio.Semaphore(cfg.MAX_CONCURRENT_DOMAINS)
+    async with PlaywrightCrawler(cfg) as crawler:
+        workflow = AdaptiveResearchWorkflow(
+            crawler=crawler,
+            llm_client=client,
+            search_client=tavily,
             settings=cfg,
             max_input_tokens=max_input_tokens,
-        )
-        job.results.append(res)
-        job.total_token_usage = _aggregate_job_tokens(job.results)
-        job.updated_at = datetime.now(UTC)
-        if on_result_complete is not None:
-            maybe_aw = on_result_complete(job)
-            if maybe_aw is not None:
-                await maybe_aw
-
-    async with PlaywrightCrawler(cfg) as crawler:
-        await crawler.crawl_domains(
-            valid_domains,
-            max_pages_per_domain=max_pages,
             max_depth=max_depth,
-            on_domain_complete=_on_crawl_done,
         )
+
+        async def _run_one(domain: str) -> ResearchResult:
+            async with sem:
+                return await workflow.run_domain(domain, max_pages=max_pages)
+
+        tasks = [asyncio.create_task(_run_one(d)) for d in valid_domains]
+        for coro in asyncio.as_completed(tasks):
+            res = await coro
+            job.results.append(res)
+            job.total_token_usage = _aggregate_job_tokens(job.results)
+            job.updated_at = datetime.now(UTC)
+            if on_result_complete is not None:
+                maybe_aw = on_result_complete(job)
+                if maybe_aw is not None:
+                    await maybe_aw
 
     job.status = _compute_job_status(job.results)
     job.total_token_usage = _aggregate_job_tokens(job.results)

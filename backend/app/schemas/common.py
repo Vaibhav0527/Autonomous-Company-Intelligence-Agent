@@ -67,17 +67,29 @@ class StructuredError(BaseModel):
 
 
 class TokenUsage(BaseModel):
-    """LLM token consumption and optional estimated cost for a domain or job."""
+    """LLM and search usage with transparent, model-aware cost tracking."""
 
     provider: str | None = Field(default=None, description="LLM provider name (e.g., gemini).")
     model: str | None = Field(default=None, description="Model identifier used.")
     prompt_tokens: int = Field(default=0, ge=0)
     completion_tokens: int = Field(default=0, ge=0)
     total_tokens: int = Field(default=0, ge=0)
+    llm_requests: int = Field(default=0, ge=0)
+    search_requests: int = Field(default=0, ge=0)
     estimated_cost_usd: float | None = Field(
         default=None,
         ge=0.0,
-        description="Estimated API cost in USD; None if pricing is unavailable.",
+        description="Estimated LLM API cost in USD; None if pricing is unknown.",
+    )
+    estimated_search_cost_usd: float | None = Field(
+        default=None,
+        ge=0.0,
+        description="Estimated search API cost in USD; None if unknown, 0.0 if unused.",
+    )
+    currency: str = Field(default="USD", description="Billing currency for estimated costs.")
+    pricing_source: str | None = Field(
+        default=None,
+        description="Source and date of the pricing table used for cost estimation.",
     )
 
 

@@ -14,8 +14,18 @@ from backend.app.schemas.common import TokenUsage
 
 logger = get_logger(__name__)
 
-# Approximate USD per 1M tokens (input, output) for transparent cost estimation.
+# Configurable model-specific pricing (USD per 1M input / output tokens).
+# Sources:
+# - Google Gemini API Pricing (https://ai.google.dev/gemini-api/docs/pricing, checked 2026-12-28)
+# - Groq Cloud Pricing (https://groq.com/pricing, checked 2026-12-28)
+# Models not listed return None (unknown cost) rather than guessing or reporting $0.00.
+PRICING_TABLE_SOURCE = (
+    "Google Gemini API Pricing (https://ai.google.dev/gemini-api/docs/pricing, 2026-12-28) "
+    "& Groq Pricing (https://groq.com/pricing, 2026-12-28)"
+)
+
 _MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
+    "gemini-3.5-flash-lite": (0.30, 2.50),
     "gemini-2.5-flash": (0.15, 0.60),
     "gemini-2.5-pro": (1.25, 10.00),
     "gemini-2.0-flash": (0.10, 0.40),
@@ -24,14 +34,21 @@ _MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
 }
 
 
-def estimate_cost_usd(model: str, prompt_tokens: int, completion_tokens: int) -> float | None:
-    """Estimate API cost in USD for known models; return None if pricing is unknown."""
+def estimate_cost_usd_exact(model: str, prompt_tokens: int, completion_tokens: int) -> float | None:
+    """Return unrounded API cost in USD for known models, or None if pricing is unknown."""
     pricing = _MODEL_PRICING_PER_1M.get(model)
     if pricing is None:
         return None
+    if prompt_tokens == 0 and completion_tokens == 0:
+        return 0.0
     in_rate, out_rate = pricing
-    cost = (prompt_tokens / 1_000_000.0) * in_rate + (completion_tokens / 1_000_000.0) * out_rate
-    return round(cost, 6)
+    return (prompt_tokens / 1_000_000.0) * in_rate + (completion_tokens / 1_000_000.0) * out_rate
+
+
+def estimate_cost_usd(model: str, prompt_tokens: int, completion_tokens: int) -> float | None:
+    """Estimate API cost in USD for known models; return None if pricing is unknown."""
+    exact = estimate_cost_usd_exact(model, prompt_tokens, completion_tokens)
+    return round(exact, 8) if exact is not None else None
 
 
 @dataclass(frozen=True)
@@ -129,6 +146,7 @@ class GeminiLLMClient:
                     getattr(usage_meta, "total_token_count", prompt_tokens + completion_tokens)
                     or (prompt_tokens + completion_tokens)
                 )
+                est_cost = estimate_cost_usd(self._model, prompt_tokens, completion_tokens)
                 return LLMResponse(
                     raw_text=raw_text,
                     token_usage=TokenUsage(
@@ -137,11 +155,9 @@ class GeminiLLMClient:
                         prompt_tokens=prompt_tokens,
                         completion_tokens=completion_tokens,
                         total_tokens=total_tokens,
-                        estimated_cost_usd=estimate_cost_usd(
-                            self._model,
-                            prompt_tokens,
-                            completion_tokens,
-                        ),
+                        llm_requests=attempt + 1,
+                        estimated_cost_usd=est_cost,
+                        pricing_source=PRICING_TABLE_SOURCE if est_cost is not None else None,
                     ),
                     provider="gemini",
                     model=self._model,
@@ -205,6 +221,7 @@ class GroqLLMClient:
                     getattr(usage, "total_tokens", prompt_tokens + completion_tokens)
                     or (prompt_tokens + completion_tokens)
                 )
+                est_cost = estimate_cost_usd(self._model, prompt_tokens, completion_tokens)
                 return LLMResponse(
                     raw_text=raw_text,
                     token_usage=TokenUsage(
@@ -213,11 +230,9 @@ class GroqLLMClient:
                         prompt_tokens=prompt_tokens,
                         completion_tokens=completion_tokens,
                         total_tokens=total_tokens,
-                        estimated_cost_usd=estimate_cost_usd(
-                            self._model,
-                            prompt_tokens,
-                            completion_tokens,
-                        ),
+                        llm_requests=attempt + 1,
+                        estimated_cost_usd=est_cost,
+                        pricing_source=PRICING_TABLE_SOURCE if est_cost is not None else None,
                     ),
                     provider="groq",
                     model=self._model,

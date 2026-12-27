@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from backend.app.core.exceptions import IntelligenceExtractionError
 from backend.app.core.logging import get_logger
 from backend.app.intelligence.confidence import compute_confidence_score
-from backend.app.intelligence.llm_client import LLMClient
+from backend.app.intelligence.llm_client import LLMClient, estimate_cost_usd_exact
 from backend.app.processing.pipeline import PreprocessingBatchResult, format_untrusted_context
 from backend.app.schemas.common import FieldAvailability, PageCategory, SourceEvidence, TokenUsage
 from backend.app.schemas.intelligence import (
@@ -159,15 +159,65 @@ def _strip_json_fences(raw_text: str) -> str:
 
 def _sum_token_usage(usages: list[TokenUsage]) -> TokenUsage:
     if not usages:
-        return TokenUsage()
-    costs = [u.estimated_cost_usd for u in usages if u.estimated_cost_usd is not None]
+        return TokenUsage(estimated_search_cost_usd=0.0)
+    prompt_total = sum(u.prompt_tokens for u in usages)
+    completion_total = sum(u.completion_tokens for u in usages)
+    total_tokens = sum(u.total_tokens for u in usages)
+    llm_requests = sum(
+        max(1, u.llm_requests) if u.total_tokens > 0 else u.llm_requests for u in usages
+    )
+    search_requests = sum(u.search_requests for u in usages)
+
+    exact_costs: list[float] = []
+    has_unknown_llm_cost = False
+    for u in usages:
+        exact = (
+            estimate_cost_usd_exact(u.model, u.prompt_tokens, u.completion_tokens)
+            if u.model
+            else None
+        )
+        if exact is None:
+            exact = u.estimated_cost_usd
+        if exact is None:
+            if u.llm_requests > 0 or u.total_tokens > 0:
+                has_unknown_llm_cost = True
+        else:
+            exact_costs.append(exact)
+
+    est_cost: float | None
+    if has_unknown_llm_cost:
+        est_cost = None
+    elif exact_costs:
+        est_cost = round(sum(exact_costs), 8)
+    else:
+        est_cost = None
+
+    s_costs = [
+        u.estimated_search_cost_usd for u in usages if u.estimated_search_cost_usd is not None
+    ]
+    has_unknown_search_cost = any(
+        u.search_requests > 0 and u.estimated_search_cost_usd is None for u in usages
+    )
+    est_search_cost: float | None
+    if search_requests == 0:
+        est_search_cost = 0.0
+    elif has_unknown_search_cost or not s_costs:
+        est_search_cost = None
+    else:
+        est_search_cost = round(sum(s_costs), 8)
+
+    sources = [u.pricing_source for u in usages if u.pricing_source]
     return TokenUsage(
         provider=usages[-1].provider,
         model=usages[-1].model,
-        prompt_tokens=sum(u.prompt_tokens for u in usages),
-        completion_tokens=sum(u.completion_tokens for u in usages),
-        total_tokens=sum(u.total_tokens for u in usages),
-        estimated_cost_usd=round(sum(costs), 6) if costs else None,
+        prompt_tokens=prompt_total,
+        completion_tokens=completion_total,
+        total_tokens=total_tokens,
+        llm_requests=llm_requests,
+        search_requests=search_requests,
+        estimated_cost_usd=est_cost,
+        estimated_search_cost_usd=est_search_cost,
+        pricing_source=sources[-1] if sources else None,
     )
 
 
@@ -180,9 +230,61 @@ def _normalize_linkedin_profile(url: str) -> str | None:
 
 
 _NON_LEADERSHIP_HEADING_RE = re.compile(
-    r"^(?:##\s*)?(?:our\s+)?(?:investors?|backers?|advisors?|customers?|testimonials?|"
-    r"case\s+studies|partners?)\b",
+    r"^(?:##\s*)?(?:our\s+|individual\s+|angel\s+|featured\s+)?(?:"
+    r"investors?|backers?|advisors?|customers?|testimonials?|"
+    r"case\s+studies|partners?|portfolio)\b",
     re.IGNORECASE,
+)
+_EXTERNAL_ROLE_PREFIX_IGNORE = frozenset(
+    {
+        "co",
+        "co-founder",
+        "chief",
+        "vice",
+        "senior",
+        "junior",
+        "executive",
+        "managing",
+        "general",
+        "acting",
+        "interim",
+        "former",
+        "founding",
+        "head",
+        "vp",
+        "svp",
+        "evp",
+        "avp",
+        "director",
+        "engineering",
+        "product",
+        "software",
+        "technology",
+        "technical",
+        "sales",
+        "marketing",
+        "operations",
+        "finance",
+        "financial",
+        "operating",
+        "revenue",
+        "growth",
+        "design",
+        "people",
+        "human",
+        "legal",
+        "security",
+        "data",
+        "ai",
+        "platform",
+        "cloud",
+        "developer",
+        "customer",
+        "business",
+        "strategy",
+        "our",
+        "the",
+    }
 )
 
 
@@ -316,12 +418,56 @@ def _slice_person_segment(
     return segments
 
 
+def _role_belongs_to_other_org(
+    role: str | None,
+    domain: str,
+    company_name: str | None,
+) -> bool:
+    """Detect roles attributed to an organization other than the target company."""
+    if not role:
+        return False
+    domain_root = domain.split(".", 1)[0].lower()
+    comp_lower = company_name.strip().lower() if company_name else ""
+    allowed_orgs = {domain_root}
+    if comp_lower:
+        allowed_orgs.update(tok for tok in comp_lower.split() if len(tok) >= 2)
+        allowed_orgs.add(comp_lower)
+
+    norm_role = " ".join(role.lower().split())
+    # Pattern 1: "<Role> at/@ <Org>" or "<Role> of <Org>"
+    at_match = re.search(r"\b(?:at|@)\s+([a-z0-9][a-z0-9.\-& ]{1,40})$", norm_role)
+    if at_match:
+        org = at_match.group(1).strip()
+        if org and org not in allowed_orgs and not any(a in org for a in allowed_orgs):
+            return True
+
+    # Pattern 2: "<Org> Founder/CEO/CTO/President/..." (e.g. "Vercel Founder", "GitHub CTO")
+    prefix_match = re.match(
+        r"^([a-z0-9][a-z0-9.\-]{1,30})\s+(?:co-founder|founder|ceo|cto|cfo|coo|cpo|president|vp)\b",
+        norm_role,
+    )
+    if prefix_match:
+        org_tok = prefix_match.group(1).strip()
+        if (
+            org_tok not in allowed_orgs
+            and org_tok not in _EXTERNAL_ROLE_PREFIX_IGNORE
+        ):
+            return True
+
+    return False
+
+
 def _has_company_affiliation(
     contexts: list[_EvidenceEntry],
     domain: str,
     company_name: str | None,
+    *,
+    verified_role: str | None = None,
 ) -> bool:
-    """Verify at least one context connects the person to the target company."""
+    """Verify context connects the person to the target company (not external orgs)."""
+    if _role_belongs_to_other_org(verified_role, domain, company_name):
+        return False
+
     domain_root = domain.split(".", 1)[0].lower()
     comp_lower = company_name.strip().lower() if company_name else ""
     affiliation_cues = ("founder", "co-founder", "our ceo", "our cto", "our cfo", domain_root)
@@ -329,9 +475,13 @@ def _has_company_affiliation(
         affiliation_cues = (*affiliation_cues, comp_lower)
 
     for entry in contexts:
-        if entry.category in (PageCategory.ABOUT, PageCategory.TEAM):
-            return True
         if any(cue in entry.text for cue in affiliation_cues):
+            return True
+        # On ABOUT/TEAM pages, require a verified role or explicit leadership card
+        # rather than blindly accepting any bare name.
+        if entry.category in (PageCategory.ABOUT, PageCategory.TEAM) and (
+            verified_role is not None or entry.text.startswith("leadership:")
+        ):
             return True
     return False
 
@@ -343,6 +493,7 @@ def _find_person_contexts(
     *,
     domain: str = "",
     company_name: str | None = None,
+    verified_role: str | None = None,
 ) -> list[str]:
     """Return local context windows strictly bounded to full_name_lower, excluding quotes."""
     if not full_name_lower or not full_name_lower.strip():
@@ -387,6 +538,7 @@ def _find_person_contexts(
         matched_entries,
         domain,
         company_name,
+        verified_role=verified_role,
     ):
         return []
 
@@ -486,6 +638,7 @@ def _ground_and_build_intelligence(
                 other_names_lower=known_names,
                 domain=batch.domain,
                 company_name=raw.company_name,
+                verified_role=item.role,
             )
             if not person_contexts:
                 hallucinations_stripped += 1
@@ -617,6 +770,7 @@ async def extract_intelligence_from_batch(
     llm_client: LLMClient,
     *,
     max_json_retries: int = 2,
+    max_requests: int | None = None,
 ) -> ExtractionOutcome:
     """Run LLM extraction on preprocessed documents with bounded JSON/schema retries."""
     context_text = format_untrusted_context(batch.documents)
@@ -641,7 +795,15 @@ async def extract_intelligence_from_batch(
 
     usages: list[TokenUsage] = []
     last_error: str = ""
-    for attempt in range(max_json_retries + 1):
+    effective_retries = (
+        max_json_retries
+        if max_requests is None
+        else min(max_json_retries, max(0, max_requests - 1))
+    )
+    requests_used = 0
+    for attempt in range(effective_retries + 1):
+        if max_requests is not None and requests_used >= max_requests:
+            break
         prompt_to_send = user_prompt
         if attempt > 0:
             prompt_to_send = (
@@ -658,6 +820,7 @@ async def extract_intelligence_from_batch(
             prompt_to_send,
         )
         usages.append(llm_resp.token_usage)
+        requests_used += max(1, llm_resp.token_usage.llm_requests)
 
         try:
             parsed_json = json.loads(_strip_json_fences(llm_resp.raw_text))
@@ -680,7 +843,9 @@ async def extract_intelligence_from_batch(
                 "Invalid LLM JSON/schema response; retrying",
                 extra={"domain": batch.domain, "attempt": attempt + 1, "error": last_error},
             )
-            if attempt >= max_json_retries:
+            if attempt >= effective_retries or (
+                max_requests is not None and requests_used >= max_requests
+            ):
                 try:
                     parsed_fallback = json.loads(_strip_json_fences(llm_resp.raw_text))
                     raw_fallback = _RawLLMExtraction.model_validate(parsed_fallback)

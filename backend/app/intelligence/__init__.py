@@ -14,7 +14,13 @@ from backend.app.intelligence.llm_client import (
     create_llm_client,
     estimate_cost_usd,
 )
-from backend.app.intelligence.service import extract_domain_from_crawl, run_research_job
+from backend.app.intelligence.tavily_search import (
+    SearchClient,
+    TavilyEnrichmentResult,
+    TavilySearchClient,
+    create_search_client,
+    enrich_missing_linkedin_profiles,
+)
 
 __all__ = [
     "SYSTEM_PROMPT",
@@ -24,10 +30,13 @@ __all__ = [
     "GroqLLMClient",
     "LLMClient",
     "LLMResponse",
+    "SearchClient",
+    "TavilyEnrichmentResult",
+    "TavilySearchClient",
     "compute_confidence_score",
     "create_llm_client",
+    "create_search_client",
+    "enrich_missing_linkedin_profiles",
     "estimate_cost_usd",
-    "extract_domain_from_crawl",
     "extract_intelligence_from_batch",
-    "run_research_job",
 ]

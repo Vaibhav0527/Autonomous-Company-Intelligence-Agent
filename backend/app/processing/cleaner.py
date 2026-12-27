@@ -305,6 +305,11 @@ def clean_html_document(
     cleaned_html = str(soup)
 
     # Step 4: Extract main prose with Trafilatura, plus BS4 structured fallback.
+    heading_texts_lower = {
+        " ".join(h.get_text(" ", strip=True).split()).lower()
+        for h in soup.find_all(["h1", "h2", "h3", "h4"])
+        if h.get_text(" ", strip=True)
+    }
     trafilatura_text = trafilatura.extract(
         cleaned_html,
         url=url,
@@ -322,6 +327,8 @@ def clean_html_document(
         for block in trafilatura_text.splitlines():
             sanitized = _sanitize_untrusted_text(block)
             if sanitized:
+                if sanitized.lower() in heading_texts_lower and not sanitized.startswith("## "):
+                    sanitized = f"## {sanitized}"
                 sections.append(sanitized)
     else:
         method = "bs4_fallback"

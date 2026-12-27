@@ -1,6 +1,7 @@
 """Schemas for research results, multi-domain jobs, and progress events."""
 
 from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -17,7 +18,10 @@ class ResearchResult(BaseModel):
     intelligence: CompanyIntelligence | None = None
     pages_discovered: int = Field(default=0, ge=0)
     pages_crawled: int = Field(default=0, ge=0)
+    pages_visited: int = Field(default=0, ge=0)
+    duration_ms: int = Field(default=0, ge=0)
     token_usage: TokenUsage = Field(default_factory=TokenUsage)
+    execution_trace: list[dict[str, Any]] = Field(default_factory=list)
     error: StructuredError | None = None
     started_at: datetime | None = None
     completed_at: datetime | None = None
