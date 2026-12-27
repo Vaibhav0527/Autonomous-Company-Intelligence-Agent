@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 
 from pydantic import BaseModel, Field, HttpUrl, field_validator
 
-from backend.app.schemas.common import PageCategory
+from backend.app.schemas.common import PageCategory, SourceEvidence
 from backend.app.utils.domain import validate_domain
 
 
@@ -80,7 +80,15 @@ class CleanedDocument(BaseModel):
     title: str | None = None
     cleaned_text: str = Field(default="")
     char_count: int = Field(default=0, ge=0)
+    raw_html_chars: int = Field(default=0, ge=0)
+    reduction_pct: float = Field(default=0.0, ge=0.0, le=100.0)
     estimated_tokens: int = Field(default=0, ge=0)
+    token_count_method: str = Field(default="approximate")
+    token_count_approximate: bool = Field(default=True)
+    relevance_score: float = Field(default=0.5, ge=0.0, le=1.0)
     truncated: bool = False
+    untrusted_source: bool = Field(default=True)
+    content_sections: list[str] = Field(default_factory=list)
     extracted_emails: list[str] = Field(default_factory=list)
     extracted_linkedin_urls: list[HttpUrl] = Field(default_factory=list)
+    evidence: list[SourceEvidence] = Field(default_factory=list)

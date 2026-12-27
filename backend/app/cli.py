@@ -15,12 +15,14 @@ from backend.app.core.exceptions import DomainValidationError, NotImplementedPha
 from backend.app.core.logging import configure_logging, get_logger
 from backend.app.crawler.playwright_crawler import DomainCrawlResult, PlaywrightCrawler
 from backend.app.database.session import init_db
+from backend.app.processing.pipeline import PreprocessingBatchResult, preprocess_crawl_result
 from backend.app.schemas.common import StructuredError
 from backend.app.utils.domain import validate_domain
 
 logger = get_logger(__name__)
 
 DEFAULT_CRAWL_OUTPUT = "outputs/crawl_results.json"
+DEFAULT_PREPROCESS_OUTPUT = "outputs/preprocess_results.json"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -41,6 +43,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Run Phase 2 Playwright discovery and crawling without LLM extraction.",
     )
     parser.add_argument(
+        "--preprocess",
+        action="store_true",
+        help="Run Phase 2 crawling + Phase 3 content preprocessing without LLM extraction.",
+    )
+    parser.add_argument(
         "--max-pages",
         type=int,
         default=None,
@@ -51,6 +58,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="Override MAX_CRAWL_DEPTH for this run.",
+    )
+    parser.add_argument(
+        "--max-tokens",
+        type=int,
+        default=None,
+        help="Override MAX_INPUT_TOKENS budget for --preprocess.",
     )
     parser.add_argument(
         "--output",
@@ -252,6 +265,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 0
 
+    if args.max_tokens is not None and args.max_tokens <= 0:
+        print("Error: --max-tokens must be greater than 0.", file=sys.stderr)
+        return 2
+
     valid_domains, invalid_results = _validate_domains_independently(args.domains)
 
     if not valid_domains and not args.crawl_only:
@@ -266,8 +283,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     engine = init_db(settings.DATABASE_URL)
     engine.dispose()
 
-    if args.crawl_only:
-        output_path = Path(args.output or DEFAULT_CRAWL_OUTPUT)
+    if args.crawl_only or args.preprocess:
+        mode = "preprocess" if args.preprocess else "crawl_only"
+        default_out = DEFAULT_PREPROCESS_OUTPUT if args.preprocess else DEFAULT_CRAWL_OUTPUT
+        output_path = Path(args.output or default_out)
         results = asyncio.run(
             _run_crawl_only(
                 valid_domains,
@@ -277,13 +296,66 @@ def main(argv: Sequence[str] | None = None) -> int:
                 max_depth=args.max_depth,
             )
         )
-        payload = {
-            "mode": "crawl_only",
-            "total_domains": len(results),
-            "completed_domains": len(results),
-            "output_path": str(output_path),
-            "domains": [_serialize_crawl_result(r) for r in results],
-        }
+        if args.preprocess:
+            domain_payloads: list[dict[str, Any]] = []
+            for r in results:
+                prep: PreprocessingBatchResult = preprocess_crawl_result(
+                    r,
+                    settings=settings,
+                    max_input_tokens=args.max_tokens,
+                )
+                domain_payloads.append(
+                    {
+                        "domain": r.domain,
+                        "homepage_success": r.homepage_success,
+                        "elapsed_ms": r.elapsed_ms,
+                        "error": r.error.model_dump(mode="json") if r.error else None,
+                        "raw_html_chars": prep.raw_html_chars,
+                        "cleaned_chars": prep.cleaned_chars,
+                        "reduction_pct": prep.reduction_pct,
+                        "total_estimated_tokens": prep.total_estimated_tokens,
+                        "formatted_context_tokens": prep.formatted_context_tokens,
+                        "token_budget": prep.token_budget,
+                        "token_count_method": prep.token_count_method,
+                        "token_count_approximate": prep.token_count_approximate,
+                        "budget_truncated": prep.budget_truncated,
+                        "extracted_emails": prep.extracted_emails,
+                        "extracted_linkedin_profile_urls": prep.extracted_linkedin_profile_urls,
+                        "extracted_linkedin_company_urls": prep.extracted_linkedin_company_urls,
+                        "extracted_linkedin_urls": prep.extracted_linkedin_urls,
+                        "evidence_count": len(prep.evidence),
+                        "documents": [
+                            {
+                                "url": str(d.url),
+                                "category": d.category.value,
+                                "relevance_score": d.relevance_score,
+                                "raw_html_chars": d.raw_html_chars,
+                                "char_count": d.char_count,
+                                "reduction_pct": d.reduction_pct,
+                                "estimated_tokens": d.estimated_tokens,
+                                "truncated": d.truncated,
+                                "untrusted_source": d.untrusted_source,
+                                "preview": d.cleaned_text[:300],
+                            }
+                            for d in prep.documents
+                        ],
+                    }
+                )
+            payload: dict[str, Any] = {
+                "mode": mode,
+                "total_domains": len(results),
+                "completed_domains": len(results),
+                "output_path": str(output_path),
+                "domains": domain_payloads,
+            }
+        else:
+            payload = {
+                "mode": mode,
+                "total_domains": len(results),
+                "completed_domains": len(results),
+                "output_path": str(output_path),
+                "domains": [_serialize_crawl_result(r) for r in results],
+            }
         _atomic_write_json(output_path, payload)
         print(json.dumps(payload, indent=2))
         if not valid_domains:
