@@ -1,0 +1,30 @@
+:root {
+  /* Core Palette */
+  --ls-sage: #81998e;
+  --ls-forest: #304d45;
+  --ls-rose: #d2b6b3;
+  --ls-ivory: #f8f5f2;
+  --ls-teal: #203e45;
+  --ls-sand: #e7ddd1;
+  --ls-charcoal: #24332f;
+  --ls-muted: #687772;
+
+  /* Semantic Tokens */
+  --ls-bg-canvas: var(--ls-ivory);
+  --ls-bg-surface: #fbf9f6;
+  --ls-bg-elevated: var(--ls-sand);
+  --ls-text-primary: var(--ls-charcoal);
+  --ls-text-secondary: var(--ls-muted);
+  --ls-text-accent: var(--ls-forest);
+  --ls-border-hairline: rgba(36, 51, 47, 0.14);
+  --ls-border-strong: rgba(36, 51, 47, 0.28);
+
+  /* Typography */
+  --ls-font-serif: "Instrument Serif", Georgia, serif;
+  --ls-font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --ls-font-mono: "IBM Plex Mono", ui-monospace, monospace;
+
+  /* Spacing & Radii */
+  --ls-radius-sm: 2px;
+  --ls-radius-md: 4px;
+}
