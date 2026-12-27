@@ -9,6 +9,7 @@ _BOT_BLOCKER_PATTERNS = (
     re.compile(r"verify you are human", re.IGNORECASE),
     re.compile(r"checking your browser before accessing", re.IGNORECASE),
     re.compile(r"access denied", re.IGNORECASE),
+    re.compile(r"g-recaptcha|hcaptcha|cf-turnstile", re.IGNORECASE),
 )
 
 _RETRYABLE_STATUS_CODES = frozenset({408, 429, 500, 502, 503, 504})
@@ -48,3 +49,17 @@ def compute_backoff_seconds(attempt: int, base: float = 0.75, cap: float = 6.0) 
     """Compute bounded exponential backoff delay in seconds (0-indexed attempt)."""
     delay = base * (2**attempt)
     return min(delay, cap)
+
+
+def parse_retry_after(headers: dict[str, str] | None, cap: float = 10.0) -> float | None:
+    """Parse numeric Retry-After header seconds, bounded by cap."""
+    if not headers:
+        return None
+    for key, value in headers.items():
+        if key.lower() == "retry-after":
+            try:
+                seconds = float(value.strip())
+                return max(0.0, min(seconds, cap))
+            except ValueError:
+                return None
+    return None

@@ -49,7 +49,7 @@ class DiscoveredPage(BaseModel):
 
 
 class CrawledPage(BaseModel):
-    """Raw page fetch outcome including HTTP status, timing, and rendered HTML."""
+    """Raw page fetch outcome including HTTP status, timing, rendered HTML, and signals."""
 
     url: HttpUrl
     final_url: HttpUrl | None = None
@@ -58,6 +58,13 @@ class CrawledPage(BaseModel):
     status_code: int | None = Field(default=None, ge=100, le=599)
     success: bool = False
     html_content: str | None = None
+    title: str | None = None
+    meta_description: str | None = None
+    visible_text: str | None = None
+    html_regions: dict[str, str] = Field(default_factory=dict)
+    mailto_links: list[str] = Field(default_factory=list)
+    linkedin_links: list[str] = Field(default_factory=list)
+    retry_count: int = Field(default=0, ge=0)
     error_reason: str | None = None
     fetch_method: str = Field(default="playwright")
     elapsed_ms: int | None = Field(default=None, ge=0)

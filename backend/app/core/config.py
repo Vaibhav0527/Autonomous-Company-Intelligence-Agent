@@ -35,10 +35,12 @@ class Settings(BaseSettings):
 
     # Crawler & extraction limits
     MAX_PAGES_PER_DOMAIN: int = Field(default=10, ge=1, le=100)
+    MAX_CRAWL_DEPTH: int = Field(default=2, ge=1, le=5)
     MAX_CONCURRENT_DOMAINS: int = Field(default=3, ge=1, le=20)
     REQUEST_TIMEOUT: int = Field(default=30, ge=5, le=180)
     MAX_RETRIES: int = Field(default=3, ge=0, le=10)
     MAX_INPUT_TOKENS: int = Field(default=12000, ge=500, le=200000)
+    RESPECT_ROBOTS_TXT: bool = True
 
     # Logging
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"

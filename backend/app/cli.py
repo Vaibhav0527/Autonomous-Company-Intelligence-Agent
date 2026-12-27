@@ -1,18 +1,26 @@
 """CLI entry point implementation for LeadScope — Autonomous Company Intelligence Agent."""
 
 import argparse
+import asyncio
 import json
+import os
 import sys
+import tempfile
 from collections.abc import Sequence
+from pathlib import Path
+from typing import Any
 
 from backend.app.core.config import get_settings
 from backend.app.core.exceptions import DomainValidationError, NotImplementedPhaseError
 from backend.app.core.logging import configure_logging, get_logger
+from backend.app.crawler.playwright_crawler import DomainCrawlResult, PlaywrightCrawler
 from backend.app.database.session import init_db
-from backend.app.schemas import DomainInput
-from backend.app.utils.domain import normalize_and_deduplicate_domains
+from backend.app.schemas.common import StructuredError
+from backend.app.utils.domain import validate_domain
 
 logger = get_logger(__name__)
+
+DEFAULT_CRAWL_OUTPUT = "outputs/crawl_results.json"
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -28,9 +36,29 @@ def build_parser() -> argparse.ArgumentParser:
         help="One or more company domains to research (e.g. postman.com supabase.com vapi.ai).",
     )
     parser.add_argument(
+        "--crawl-only",
+        action="store_true",
+        help="Run Phase 2 Playwright discovery and crawling without LLM extraction.",
+    )
+    parser.add_argument(
+        "--max-pages",
+        type=int,
+        default=None,
+        help="Override MAX_PAGES_PER_DOMAIN for this run.",
+    )
+    parser.add_argument(
+        "--max-depth",
+        type=int,
+        default=None,
+        help="Override MAX_CRAWL_DEPTH for this run.",
+    )
+    parser.add_argument(
         "--output",
-        default="outputs/output.json",
-        help="Destination path for JSON export (available in later phases).",
+        default=None,
+        help=(
+            f"Optional destination path for JSON export "
+            f"(defaults to {DEFAULT_CRAWL_OUTPUT} in --crawl-only)."
+        ),
     )
     parser.add_argument(
         "--init-db",
@@ -38,6 +66,172 @@ def build_parser() -> argparse.ArgumentParser:
         help="Initialize the SQLite database and exit.",
     )
     return parser
+
+
+def _atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    """Write JSON atomically via a temporary file in the target directory."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    data = json.dumps(payload, indent=2)
+    fd, tmp_name = tempfile.mkstemp(prefix=".tmp_", suffix=".json", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, path)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
+
+
+def _serialize_crawl_result(res: DomainCrawlResult) -> dict[str, Any]:
+    """Convert DomainCrawlResult to a structured JSON-serializable summary."""
+    all_discovered = res.all_discovered_pages or res.discovered_pages
+    succeeded_count = sum(1 for p in res.crawled_pages if p.success)
+    failed_count = len(res.crawled_pages) - succeeded_count
+
+    return {
+        "domain": res.domain,
+        "homepage_success": res.homepage_success,
+        "robots_found": res.robots_found,
+        "skipped_by_robots": res.skipped_by_robots,
+        "retry_count": res.retry_count,
+        "elapsed_ms": res.elapsed_ms,
+        "all_discovered_count": len(all_discovered),
+        "selected_count": len(res.discovered_pages),
+        "crawled_count": len(res.crawled_pages),
+        "succeeded_count": succeeded_count,
+        "failed_count": failed_count,
+        "error": res.error.model_dump(mode="json") if res.error else None,
+        "all_discovered_urls": [
+            {
+                "url": str(p.url),
+                "category": p.category.value,
+                "priority_score": p.priority_score,
+                "discovered_from": p.discovered_from,
+            }
+            for p in all_discovered
+        ],
+        "selected_urls": [
+            {
+                "url": str(p.url),
+                "category": p.category.value,
+                "priority_score": p.priority_score,
+                "discovered_from": p.discovered_from,
+            }
+            for p in res.discovered_pages
+        ],
+        "crawled_pages": [
+            {
+                "url": str(p.url),
+                "final_url": str(p.final_url) if p.final_url else None,
+                "category": p.category.value,
+                "status_code": p.status_code,
+                "success": p.success,
+                "title": p.title,
+                "visible_text_char_count": len(p.visible_text or ""),
+                "retry_count": p.retry_count,
+                "mailto_links": p.mailto_links,
+                "linkedin_links": p.linkedin_links,
+                "error_reason": p.error_reason,
+                "elapsed_ms": p.elapsed_ms,
+            }
+            for p in res.crawled_pages
+        ],
+    }
+
+
+def _validate_domains_independently(
+    raw_domains: Sequence[str],
+) -> tuple[list[str], list[DomainCrawlResult]]:
+    """Validate each domain independently; return (valid_domains, invalid_results)."""
+    seen: set[str] = set()
+    valid: list[str] = []
+    invalid_results: list[DomainCrawlResult] = []
+
+    for raw in raw_domains:
+        try:
+            normalized = validate_domain(raw)
+        except DomainValidationError as exc:
+            logger.error(
+                "Domain validation failed",
+                extra={"raw_domain": raw, "error": exc.message},
+            )
+            invalid_results.append(
+                DomainCrawlResult(
+                    domain=raw,
+                    homepage_success=False,
+                    error=StructuredError(
+                        error_code=exc.error_code,
+                        message=exc.message,
+                        stage="validation",
+                        domain=raw,
+                        retryable=False,
+                    ),
+                )
+            )
+            continue
+
+        if normalized not in seen:
+            seen.add(normalized)
+            valid.append(normalized)
+
+    return valid, invalid_results
+
+
+async def _run_crawl_only(
+    valid_domains: list[str],
+    invalid_results: list[DomainCrawlResult],
+    *,
+    output_path: Path,
+    max_pages: int | None,
+    max_depth: int | None,
+) -> list[DomainCrawlResult]:
+    settings = get_settings()
+    completed: list[DomainCrawlResult] = list(invalid_results)
+    total_count = len(valid_domains) + len(invalid_results)
+
+    def _build_payload() -> dict[str, Any]:
+        return {
+            "mode": "crawl_only",
+            "total_domains": total_count,
+            "completed_domains": len(completed),
+            "domains": [_serialize_crawl_result(r) for r in completed],
+        }
+
+    # Persist any invalid domain errors immediately before starting browser work.
+    _atomic_write_json(output_path, _build_payload())
+    for idx, inv in enumerate(invalid_results, start=1):
+        err_msg = inv.error.message if inv.error else "invalid"
+        print(
+            f"[{idx}/{total_count}] {inv.domain}: validation failed ({err_msg})",
+            file=sys.stderr,
+        )
+
+    if not valid_domains:
+        return completed
+
+    def _on_complete(res: DomainCrawlResult) -> None:
+        completed.append(res)
+        _atomic_write_json(output_path, _build_payload())
+        succeeded = sum(1 for p in res.crawled_pages if p.success)
+        status_label = "ok" if res.homepage_success else "failed"
+        print(
+            f"[{len(completed)}/{total_count}] {res.domain}: {status_label} "
+            f"({succeeded}/{len(res.crawled_pages)} pages, {res.elapsed_ms} ms)",
+            file=sys.stderr,
+        )
+
+    async with PlaywrightCrawler(settings) as crawler:
+        await crawler.crawl_domains(
+            valid_domains,
+            max_pages_per_domain=max_pages,
+            max_depth=max_depth,
+            on_domain_complete=_on_complete,
+        )
+
+    return completed
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -58,25 +252,53 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.print_help()
         return 0
 
-    try:
-        normalized_domains = normalize_and_deduplicate_domains(args.domains)
-        validated_inputs = [DomainInput(raw_input=d) for d in normalized_domains]
-    except DomainValidationError as exc:
-        logger.error("Domain validation failed", extra={"error": exc.message})
-        print(f"Error: {exc.message}", file=sys.stderr)
+    valid_domains, invalid_results = _validate_domains_independently(args.domains)
+
+    if not valid_domains and not args.crawl_only:
+        first_err = (
+            invalid_results[0].error.message
+            if invalid_results and invalid_results[0].error
+            else "Invalid domain."
+        )
+        print(f"Error: {first_err}", file=sys.stderr)
         return 2
 
-    # Phase 1 boundary: validate inputs and initialize DB, but do not fabricate results.
     engine = init_db(settings.DATABASE_URL)
     engine.dispose()
 
+    if args.crawl_only:
+        output_path = Path(args.output or DEFAULT_CRAWL_OUTPUT)
+        results = asyncio.run(
+            _run_crawl_only(
+                valid_domains,
+                invalid_results,
+                output_path=output_path,
+                max_pages=args.max_pages,
+                max_depth=args.max_depth,
+            )
+        )
+        payload = {
+            "mode": "crawl_only",
+            "total_domains": len(results),
+            "completed_domains": len(results),
+            "output_path": str(output_path),
+            "domains": [_serialize_crawl_result(r) for r in results],
+        }
+        _atomic_write_json(output_path, payload)
+        print(json.dumps(payload, indent=2))
+        if not valid_domains:
+            return 2
+        return 0 if any(r.homepage_success for r in results) else 1
+
+    # Full research pipeline (LLM extraction) is not implemented in Phase 1/2.
     phase_notice = NotImplementedPhaseError(
-        "Autonomous crawling and LLM extraction are not implemented in Phase 1. "
-        "Validated domains will be processed in Phase 2+.",
+        "Full autonomous research (LLM extraction) is not implemented yet. "
+        "Use --crawl-only for Phase 2 crawling.",
         details={
-            "phase": 1,
-            "validated_domains": [item.domain for item in validated_inputs],
-            "planned_output": args.output,
+            "phase": 2,
+            "validated_domains": valid_domains,
+            "invalid_domains": [r.domain for r in invalid_results],
+            "planned_output": args.output or "outputs/output.json",
         },
     )
     logger.warning(phase_notice.message, extra=phase_notice.details)
@@ -86,7 +308,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "status": "not_implemented",
                 "error_code": phase_notice.error_code,
                 "message": phase_notice.message,
-                "validated_domains": [item.domain for item in validated_inputs],
+                "validated_domains": valid_domains,
+                "invalid_domains": [
+                    r.error.model_dump(mode="json") for r in invalid_results if r.error
+                ],
             },
             indent=2,
         )

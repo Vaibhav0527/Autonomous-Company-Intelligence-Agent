@@ -71,7 +71,7 @@ async def test_playwright_renders_javascript_local_http(tmp_path: Path) -> None:
 
     try:
         settings = Settings(_env_file=None, REQUEST_TIMEOUT=10, MAX_RETRIES=0)
-        async with PlaywrightCrawler(settings) as crawler:
+        async with PlaywrightCrawler(settings, allow_localhost=True) as crawler:
             context = await crawler._new_context()
             try:
                 result = await crawler.fetch_page(
