@@ -1,73 +1,161 @@
-import { useEffect, useState } from "react";
-import { fetchHealth } from "./services/api";
-import type { HealthResponse } from "./types/intelligence";
+import { useCallback, useEffect, useState } from "react";
+import { MotionConfig } from "framer-motion";
+
+import { fetchConfigStatus } from "./services/api";
+import type { ConfigStatusResponse } from "./types/intelligence";
+import { AppShell, type NavSection } from "./layouts/AppShell";
+import { HomePage } from "./pages/HomePage";
+import { WorkspacePage } from "./pages/WorkspacePage";
+import { ResultsPage } from "./pages/ResultsPage";
+import { CompanyPage } from "./pages/CompanyPage";
+import { HistoryPage } from "./pages/HistoryPage";
+import { AnalyticsPage } from "./pages/AnalyticsPage";
+import { SettingsPage } from "./pages/SettingsPage";
+
+interface ParsedRoute {
+  section: NavSection;
+  jobId: string | null;
+  resultId: number | null;
+}
+
+function parseHashRoute(hash: string): ParsedRoute {
+  const clean = hash.replace(/^#/, "") || "/";
+  const parts = clean.split("/").filter(Boolean);
+  if (parts.length === 0) {
+    return { section: "home", jobId: null, resultId: null };
+  }
+  if (parts[0] === "workspace") {
+    return { section: "workspace", jobId: parts[1] || null, resultId: null };
+  }
+  if (parts[0] === "results") {
+    return { section: "results", jobId: parts[1] || null, resultId: null };
+  }
+  if (parts[0] === "companies" && parts[1] && /^\d+$/.test(parts[1])) {
+    return { section: "company", jobId: null, resultId: Number(parts[1]) };
+  }
+  if (parts[0] === "history") {
+    return { section: "history", jobId: null, resultId: null };
+  }
+  if (parts[0] === "analytics") {
+    return { section: "analytics", jobId: null, resultId: null };
+  }
+  if (parts[0] === "settings") {
+    return { section: "settings", jobId: null, resultId: null };
+  }
+  return { section: "home", jobId: null, resultId: null };
+}
 
 export function App() {
-  const [health, setHealth] = useState<HealthResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [route, setRoute] = useState<ParsedRoute>(() =>
+    parseHashRoute(window.location.hash),
+  );
+  const [activeJobId, setActiveJobId] = useState<string | null>(
+    () => parseHashRoute(window.location.hash).jobId,
+  );
+  const [configStatus, setConfigStatus] = useState<ConfigStatusResponse | null>(null);
+  const [backendOffline, setBackendOffline] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    fetchHealth()
-      .then((data) => {
-        if (active) {
-          setHealth(data);
-        }
-      })
-      .catch((err: unknown) => {
-        if (active) {
-          setError(err instanceof Error ? err.message : "Backend unreachable");
-        }
-      });
-    return () => {
-      active = false;
-    };
+  const loadConfig = useCallback(async () => {
+    try {
+      const status = await fetchConfigStatus();
+      setConfigStatus(status);
+      setBackendOffline(false);
+    } catch {
+      setBackendOffline(true);
+    }
   }, []);
 
-  return (
-    <main className="min-h-screen bg-ivory text-charcoal px-6 py-16 md:px-16">
-      <div className="mx-auto max-w-4xl border-t border-charcoal/20 pt-10">
-        <p className="font-mono text-xs uppercase tracking-[0.18em] text-muted">
-          Phase 1 Foundation
-        </p>
-        <h1 className="mt-4 font-serif text-5xl font-normal text-forest md:text-6xl">
-          LeadScope
-        </h1>
-        <p className="mt-4 max-w-xl text-base leading-relaxed text-muted">
-          Autonomous Company Intelligence Agent. Design tokens and API
-          foundations are initialized; the interactive research workspace will
-          be built in subsequent phases.
-        </p>
+  useEffect(() => {
+    void loadConfig();
+  }, [loadConfig]);
 
-        <section className="mt-12 border-t border-charcoal/15 pt-6">
-          <h2 className="font-serif text-2xl text-charcoal">System Readiness</h2>
-          {health ? (
-            <dl className="mt-4 grid grid-cols-2 gap-4 font-mono text-xs sm:grid-cols-4">
-              <div>
-                <dt className="text-muted">API</dt>
-                <dd className="mt-1 text-forest">{health.status}</dd>
-              </div>
-              <div>
-                <dt className="text-muted">Database</dt>
-                <dd className="mt-1 text-forest">{health.database}</dd>
-              </div>
-              <div>
-                <dt className="text-muted">Provider</dt>
-                <dd className="mt-1 text-charcoal">{health.llm_provider}</dd>
-              </div>
-              <div>
-                <dt className="text-muted">Environment</dt>
-                <dd className="mt-1 text-charcoal">{health.environment}</dd>
-              </div>
-            </dl>
-          ) : (
-            <p className="mt-3 font-mono text-xs text-muted">
-              {error ? `Backend offline (${error})` : "Checking backend health..."}
-            </p>
-          )}
-        </section>
-      </div>
-    </main>
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = parseHashRoute(window.location.hash);
+      setRoute(parsed);
+      if (parsed.jobId) {
+        setActiveJobId(parsed.jobId);
+      }
+    };
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  const navigate = useCallback((path: string) => {
+    window.location.hash = path;
+    const parsed = parseHashRoute(path);
+    setRoute(parsed);
+    if (parsed.jobId) {
+      setActiveJobId(parsed.jobId);
+    }
+  }, []);
+
+  const handleJobCreated = useCallback(
+    (jobId: string) => {
+      setActiveJobId(jobId);
+      navigate(`#/workspace/${jobId}`);
+    },
+    [navigate],
+  );
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <AppShell
+        activeSection={route.section}
+        onNavigate={navigate}
+        configStatus={configStatus}
+        backendOffline={backendOffline}
+      >
+        {route.section === "home" && (
+          <HomePage
+            configStatus={configStatus}
+            onJobCreated={handleJobCreated}
+            onNavigate={navigate}
+          />
+        )}
+        {route.section === "workspace" && (
+          <WorkspacePage
+            activeJobId={route.jobId ?? activeJobId}
+            onSelectJob={(id) => {
+              setActiveJobId(id);
+              navigate(`#/workspace/${id}`);
+            }}
+            onOpenResults={(id) => navigate(`#/results/${id}`)}
+            onOpenHistory={() => navigate("#/history")}
+          />
+        )}
+        {route.section === "results" && (
+          <ResultsPage
+            key={route.jobId ?? activeJobId}
+            selectedJobId={route.jobId ?? activeJobId}
+            onSelectJob={(id) => {
+              setActiveJobId(id);
+              navigate(`#/results/${id}`);
+            }}
+            onOpenCompany={(resId) => navigate(`#/companies/${resId}`)}
+            onOpenWorkspace={(id) => navigate(`#/workspace/${id}`)}
+          />
+        )}
+        {route.section === "company" && route.resultId !== null && (
+          <CompanyPage
+            resultId={route.resultId}
+            onBackToResults={(jobId) =>
+              navigate(jobId ? `#/results/${jobId}` : "#/results")
+            }
+          />
+        )}
+        {route.section === "history" && (
+          <HistoryPage
+            onOpenWorkspace={(id) => navigate(`#/workspace/${id}`)}
+            onOpenResults={(id) => navigate(`#/results/${id}`)}
+          />
+        )}
+        {route.section === "analytics" && <AnalyticsPage />}
+        {route.section === "settings" && (
+          <SettingsPage configStatus={configStatus} onRefreshStatus={loadConfig} />
+        )}
+      </AppShell>
+    </MotionConfig>
   );
 }
 
