@@ -37,7 +37,12 @@ class Settings(BaseSettings):
     MAX_PAGES_PER_DOMAIN: int = Field(default=10, ge=1, le=100)
     MAX_CRAWL_DEPTH: int = Field(default=2, ge=1, le=5)
     MAX_CONCURRENT_DOMAINS: int = Field(default=3, ge=1, le=20)
+    MAX_CONCURRENT_JOBS: int = Field(default=2, ge=1, le=10)
+    MAX_DOMAINS_PER_JOB: int = Field(default=20, ge=1, le=50)
     REQUEST_TIMEOUT: int = Field(default=30, ge=5, le=180)
+    DOMAIN_RESEARCH_TIMEOUT: int = Field(default=120, ge=15, le=600)
+    LLM_REQUEST_TIMEOUT: int = Field(default=30, ge=5, le=120)
+    SEARCH_REQUEST_TIMEOUT: int = Field(default=15, ge=5, le=60)
     MAX_RETRIES: int = Field(default=3, ge=0, le=10)
     MAX_INPUT_TOKENS: int = Field(default=12000, ge=500, le=200000)
     MAX_LLM_REQUESTS_PER_DOMAIN: int = Field(default=3, ge=1, le=10)
@@ -45,8 +50,11 @@ class Settings(BaseSettings):
     MAX_AGENT_STEPS: int = Field(default=15, ge=7, le=50)
     RESPECT_ROBOTS_TXT: bool = True
 
-    # Logging
+    # Logging & CORS
     LOG_LEVEL: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    CORS_ORIGINS: list[str] = Field(
+        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
+    )
 
     @field_validator("GEMINI_API_KEY", "GROQ_API_KEY", "TAVILY_API_KEY", mode="before")
     @classmethod
@@ -106,7 +114,12 @@ class Settings(BaseSettings):
             "tavily_configured": self.has_tavily_key,
             "max_pages_per_domain": self.MAX_PAGES_PER_DOMAIN,
             "max_concurrent_domains": self.MAX_CONCURRENT_DOMAINS,
+            "max_concurrent_jobs": self.MAX_CONCURRENT_JOBS,
+            "max_domains_per_job": self.MAX_DOMAINS_PER_JOB,
             "request_timeout": self.REQUEST_TIMEOUT,
+            "domain_research_timeout": self.DOMAIN_RESEARCH_TIMEOUT,
+            "llm_request_timeout": self.LLM_REQUEST_TIMEOUT,
+            "search_request_timeout": self.SEARCH_REQUEST_TIMEOUT,
             "max_retries": self.MAX_RETRIES,
             "max_input_tokens": self.MAX_INPUT_TOKENS,
             "max_agent_steps": self.MAX_AGENT_STEPS,

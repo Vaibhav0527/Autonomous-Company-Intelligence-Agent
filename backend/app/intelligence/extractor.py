@@ -11,7 +11,11 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from backend.app.core.exceptions import IntelligenceExtractionError
 from backend.app.core.logging import get_logger
 from backend.app.intelligence.confidence import compute_confidence_score
-from backend.app.intelligence.llm_client import LLMClient, estimate_cost_usd_exact
+from backend.app.intelligence.llm_client import (
+    LLMClient,
+    LLMRequestBudget,
+    estimate_cost_usd_exact,
+)
 from backend.app.processing.pipeline import PreprocessingBatchResult, format_untrusted_context
 from backend.app.schemas.common import FieldAvailability, PageCategory, SourceEvidence, TokenUsage
 from backend.app.schemas.intelligence import (
@@ -754,15 +758,16 @@ async def _call_llm_with_optional_schema(
     llm_client: LLMClient,
     system_prompt: str,
     user_prompt: str,
+    *,
+    budget: LLMRequestBudget | None = None,
 ):
     sig = inspect.signature(llm_client.generate_json)
+    kwargs: dict[str, object] = {}
     if "response_schema" in sig.parameters:
-        return await llm_client.generate_json(
-            system_prompt,
-            user_prompt,
-            response_schema=_RawLLMExtraction,
-        )
-    return await llm_client.generate_json(system_prompt, user_prompt)
+        kwargs["response_schema"] = _RawLLMExtraction
+    if "budget" in sig.parameters and budget is not None:
+        kwargs["budget"] = budget
+    return await llm_client.generate_json(system_prompt, user_prompt, **kwargs)
 
 
 async def extract_intelligence_from_batch(
@@ -771,6 +776,7 @@ async def extract_intelligence_from_batch(
     *,
     max_json_retries: int = 2,
     max_requests: int | None = None,
+    budget: LLMRequestBudget | None = None,
 ) -> ExtractionOutcome:
     """Run LLM extraction on preprocessed documents with bounded JSON/schema retries."""
     context_text = format_untrusted_context(batch.documents)
@@ -795,14 +801,23 @@ async def extract_intelligence_from_batch(
 
     usages: list[TokenUsage] = []
     last_error: str = ""
+    effective_max_requests = max_requests
+    if budget is not None:
+        effective_max_requests = (
+            budget.remaining
+            if effective_max_requests is None
+            else min(effective_max_requests, budget.remaining)
+        )
     effective_retries = (
         max_json_retries
-        if max_requests is None
-        else min(max_json_retries, max(0, max_requests - 1))
+        if effective_max_requests is None
+        else min(max_json_retries, max(0, effective_max_requests - 1))
     )
     requests_used = 0
     for attempt in range(effective_retries + 1):
-        if max_requests is not None and requests_used >= max_requests:
+        if effective_max_requests is not None and requests_used >= effective_max_requests:
+            break
+        if budget is not None and budget.remaining <= 0:
             break
         prompt_to_send = user_prompt
         if attempt > 0:
@@ -818,7 +833,20 @@ async def extract_intelligence_from_batch(
             llm_client,
             SYSTEM_PROMPT,
             prompt_to_send,
+            budget=budget,
         )
+        # If the client does not accept `budget` (e.g. test doubles), charge the slot here.
+        if (
+            budget is not None
+            and "budget" not in inspect.signature(llm_client.generate_json).parameters
+        ):
+            if not budget.try_acquire():
+                raise IntelligenceExtractionError(
+                    "Per-domain LLM request budget exhausted.",
+                    error_code="LLM_BUDGET_EXCEEDED",
+                    retryable=False,
+                )
+            budget.record_usage(llm_resp.token_usage)
         usages.append(llm_resp.token_usage)
         requests_used += max(1, llm_resp.token_usage.llm_requests)
 

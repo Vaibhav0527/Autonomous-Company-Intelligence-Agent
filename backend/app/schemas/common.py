@@ -19,10 +19,13 @@ class JobStatus(StrEnum):
     """Lifecycle states for a multi-domain research job."""
 
     PENDING = "pending"
+    QUEUED = "queued"
     RUNNING = "running"
     COMPLETED = "completed"
     PARTIAL_FAILURE = "partial_failure"
     FAILED = "failed"
+    CANCELLED = "cancelled"
+    INTERRUPTED = "interrupted"
 
 
 class DomainStatus(StrEnum):

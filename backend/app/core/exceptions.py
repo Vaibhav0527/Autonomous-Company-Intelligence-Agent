@@ -8,6 +8,7 @@ class LeadScopeError(Exception):
 
     error_code: str = "LEADSCOPE_ERROR"
     retryable: bool = False
+    status_code: int = 500
 
     def __init__(
         self,
@@ -15,6 +16,7 @@ class LeadScopeError(Exception):
         *,
         error_code: str | None = None,
         retryable: bool | None = None,
+        status_code: int | None = None,
         details: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(message)
@@ -23,6 +25,8 @@ class LeadScopeError(Exception):
             self.error_code = error_code
         if retryable is not None:
             self.retryable = retryable
+        if status_code is not None:
+            self.status_code = status_code
         self.details = details or {}
 
 
@@ -31,6 +35,7 @@ class ConfigurationError(LeadScopeError):
 
     error_code = "CONFIGURATION_ERROR"
     retryable = False
+    status_code = 400
 
 
 class DomainValidationError(LeadScopeError):
@@ -38,6 +43,7 @@ class DomainValidationError(LeadScopeError):
 
     error_code = "DOMAIN_VALIDATION_ERROR"
     retryable = False
+    status_code = 400
 
 
 class CrawlerError(LeadScopeError):

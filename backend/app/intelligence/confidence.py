@@ -81,15 +81,21 @@ def compute_confidence_score(
         and len(intelligence.contact_info.emails) > 0
     )
     if has_grounded_emails:
-        verification_quality += 0.08
+        verification_quality += 0.07
 
-    has_grounded_linkedin = bool(
-        intelligence.leadership and any(m.linkedin_url for m in intelligence.leadership)
+    leaders = intelligence.leadership or []
+    n_leaders = len(leaders)
+    role_coverage = (
+        sum(1 for m in leaders if m.role) / n_leaders if n_leaders > 0 else 0.0
     )
-    if has_grounded_linkedin:
-        verification_quality += 0.09
-    elif intelligence.leadership:
-        verification_quality += 0.05
+    linkedin_coverage = (
+        sum(1 for m in leaders if m.linkedin_url) / n_leaders
+        if n_leaders > 0
+        else 0.0
+    )
+    has_grounded_linkedin = linkedin_coverage > 0.0
+    if n_leaders > 0:
+        verification_quality += 0.04 * role_coverage + 0.07 * linkedin_coverage
 
     # Deduplicate source citations by unique URL (ignoring llm_citation padding).
     unique_evidence_urls = {
@@ -100,17 +106,21 @@ def compute_confidence_score(
     if unique_evidence_urls and (
         intelligence.company_overview or has_grounded_emails or intelligence.leadership
     ):
-        verification_quality += min(0.08, len(unique_evidence_urls) * 0.02)
+        verification_quality += min(0.07, len(unique_evidence_urls) * 0.0175)
 
     penalty = min(0.35, hallucinations_stripped * 0.08)
     raw_total = completeness + source_reliability + verification_quality - penalty
 
-    # Cap confidence when leadership & personal LinkedIn profiles are absent.
+    # Cap confidence based on leadership, role, and LinkedIn profile coverage.
     if not intelligence.leadership and not has_grounded_linkedin:
         cap = 0.65 if not has_grounded_emails else 0.72
         raw_total = min(raw_total, cap)
     elif intelligence.leadership and not has_grounded_linkedin:
         raw_total = min(raw_total, 0.85)
+    elif intelligence.leadership and (role_coverage < 1.0 or linkedin_coverage < 1.0):
+        # Partial role/profile coverage cannot reach 1.0.
+        coverage_avg = (role_coverage + linkedin_coverage) / 2.0
+        raw_total = min(raw_total, 0.85 + 0.10 * coverage_avg)
     if not intelligence.company_overview and not intelligence.target_audience_icp:
         raw_total = min(raw_total, 0.35)
     if hallucinations_stripped >= 2 and not has_grounded_linkedin and not has_grounded_emails:

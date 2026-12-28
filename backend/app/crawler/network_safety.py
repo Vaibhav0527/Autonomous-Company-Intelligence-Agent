@@ -80,7 +80,11 @@ async def safe_http_get(
 ) -> httpx.Response:
     """Perform an HTTP GET that validates every redirect destination before requesting it."""
     current_url = url
-    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+    async with httpx.AsyncClient(
+        timeout=timeout,
+        follow_redirects=False,
+        trust_env=not allow_localhost,
+    ) as client:
         for _ in range(max_redirects + 1):
             safe, reason = is_safe_url(current_url, allow_localhost=allow_localhost)
             if not safe:

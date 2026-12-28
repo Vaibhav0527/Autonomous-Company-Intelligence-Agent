@@ -51,6 +51,38 @@ def estimate_cost_usd(model: str, prompt_tokens: int, completion_tokens: int) ->
     return round(exact, 8) if exact is not None else None
 
 
+@dataclass
+class LLMRequestBudget:
+    """Shared per-domain LLM request budget across retries and adaptive rounds."""
+
+    max_requests: int
+    used_requests: int = 0
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+    provider: str | None = None
+    model: str | None = None
+
+    @property
+    def remaining(self) -> int:
+        return max(0, self.max_requests - self.used_requests)
+
+    def try_acquire(self) -> bool:
+        """Reserve one provider request slot; return False when budget is exhausted."""
+        if self.used_requests >= self.max_requests:
+            return False
+        self.used_requests += 1
+        return True
+
+    def record_usage(self, usage: TokenUsage) -> None:
+        """Accumulate token usage from a completed provider call."""
+        self.provider = usage.provider or self.provider
+        self.model = usage.model or self.model
+        self.prompt_tokens += usage.prompt_tokens
+        self.completion_tokens += usage.completion_tokens
+        self.total_tokens += usage.total_tokens
+
+
 @dataclass(frozen=True)
 class LLMResponse:
     """Normalized LLM completion payload with provider token usage."""
@@ -77,6 +109,8 @@ class LLMClient(Protocol):
 
 def _is_transient_provider_error(exc: Exception) -> bool:
     """Classify rate limits, timeouts, and 5xx provider errors as retryable."""
+    if isinstance(exc, TimeoutError):
+        return True
     msg = str(exc).lower()
     transient_markers = ("429", "rate limit", "timeout", "503", "502", "500", "temporarily")
     return any(marker in msg for marker in transient_markers)
@@ -104,10 +138,18 @@ def _gemini_compatible_schema(model_cls: type[BaseModel]) -> dict[str, object]:
 class GeminiLLMClient:
     """Google Gemini API client using the official google-genai SDK."""
 
-    def __init__(self, api_key: str, model: str, *, max_retries: int = 3) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        *,
+        max_retries: int = 3,
+        request_timeout: float = 30.0,
+    ) -> None:
         self._api_key = api_key
         self._model = model
         self._max_retries = max_retries
+        self._request_timeout = request_timeout
 
     async def generate_json(
         self,
@@ -115,11 +157,18 @@ class GeminiLLMClient:
         user_prompt: str,
         *,
         response_schema: type[BaseModel] | None = None,
+        budget: LLMRequestBudget | None = None,
     ) -> LLMResponse:
         from google import genai
         from google.genai import types
 
-        client = genai.Client(api_key=self._api_key)
+        http_opts_cls = getattr(types, "HttpOptions", None)
+        client_kwargs: dict[str, object] = {"api_key": self._api_key}
+        if http_opts_cls is not None:
+            client_kwargs["http_options"] = http_opts_cls(
+                timeout=max(1000, int(self._request_timeout * 1000))
+            )
+        client = genai.Client(**client_kwargs)
         config_kwargs: dict[str, object] = {
             "system_instruction": system_prompt,
             "response_mime_type": "application/json",
@@ -130,13 +179,22 @@ class GeminiLLMClient:
         config = types.GenerateContentConfig(**config_kwargs)
 
         last_exc: Exception | None = None
-        for attempt in range(self._max_retries + 1):
+        for attempts_made, attempt in enumerate(range(self._max_retries + 1), start=1):
+            if budget is not None and not budget.try_acquire():
+                raise IntelligenceExtractionError(
+                    "Per-domain LLM request budget exhausted.",
+                    error_code="LLM_BUDGET_EXCEEDED",
+                    retryable=False,
+                )
             try:
-                response = await asyncio.to_thread(
-                    client.models.generate_content,
-                    model=self._model,
-                    contents=user_prompt,
-                    config=config,
+                response = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        client.models.generate_content,
+                        model=self._model,
+                        contents=user_prompt,
+                        config=config,
+                    ),
+                    timeout=self._request_timeout,
                 )
                 raw_text = response.text or ""
                 usage_meta = getattr(response, "usage_metadata", None)
@@ -147,18 +205,21 @@ class GeminiLLMClient:
                     or (prompt_tokens + completion_tokens)
                 )
                 est_cost = estimate_cost_usd(self._model, prompt_tokens, completion_tokens)
+                token_usage = TokenUsage(
+                    provider="gemini",
+                    model=self._model,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    llm_requests=attempts_made,
+                    estimated_cost_usd=est_cost,
+                    pricing_source=PRICING_TABLE_SOURCE if est_cost is not None else None,
+                )
+                if budget is not None:
+                    budget.record_usage(token_usage)
                 return LLMResponse(
                     raw_text=raw_text,
-                    token_usage=TokenUsage(
-                        provider="gemini",
-                        model=self._model,
-                        prompt_tokens=prompt_tokens,
-                        completion_tokens=completion_tokens,
-                        total_tokens=total_tokens,
-                        llm_requests=attempt + 1,
-                        estimated_cost_usd=est_cost,
-                        pricing_source=PRICING_TABLE_SOURCE if est_cost is not None else None,
-                    ),
+                    token_usage=token_usage,
                     provider="gemini",
                     model=self._model,
                 )
@@ -169,6 +230,12 @@ class GeminiLLMClient:
                         f"Gemini API error: {exc}",
                         error_code="LLM_PROVIDER_ERROR",
                         retryable=_is_transient_provider_error(exc),
+                    ) from exc
+                if budget is not None and budget.remaining <= 0:
+                    raise IntelligenceExtractionError(
+                        f"Gemini API error (request budget exhausted): {exc}",
+                        error_code="LLM_BUDGET_EXCEEDED",
+                        retryable=False,
                     ) from exc
                 delay = compute_backoff_seconds(attempt)
                 logger.warning(
@@ -183,10 +250,18 @@ class GeminiLLMClient:
 class GroqLLMClient:
     """Groq API client using the official groq AsyncGroq SDK."""
 
-    def __init__(self, api_key: str, model: str, *, max_retries: int = 3) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        model: str,
+        *,
+        max_retries: int = 3,
+        request_timeout: float = 30.0,
+    ) -> None:
         self._api_key = api_key
         self._model = model
         self._max_retries = max_retries
+        self._request_timeout = request_timeout
 
     async def generate_json(
         self,
@@ -194,24 +269,34 @@ class GroqLLMClient:
         user_prompt: str,
         *,
         response_schema: type[BaseModel] | None = None,
+        budget: LLMRequestBudget | None = None,
     ) -> LLMResponse:
         from groq import AsyncGroq
 
         _ = response_schema  # Groq uses json_object mode with schema in system prompt.
 
-        client = AsyncGroq(api_key=self._api_key)
+        client = AsyncGroq(api_key=self._api_key, timeout=self._request_timeout)
         last_exc: Exception | None = None
 
-        for attempt in range(self._max_retries + 1):
+        for attempts_made, attempt in enumerate(range(self._max_retries + 1), start=1):
+            if budget is not None and not budget.try_acquire():
+                raise IntelligenceExtractionError(
+                    "Per-domain LLM request budget exhausted.",
+                    error_code="LLM_BUDGET_EXCEEDED",
+                    retryable=False,
+                )
             try:
-                response = await client.chat.completions.create(
-                    model=self._model,
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt},
-                    ],
-                    response_format={"type": "json_object"},
-                    temperature=0.1,
+                response = await asyncio.wait_for(
+                    client.chat.completions.create(
+                        model=self._model,
+                        messages=[
+                            {"role": "system", "content": system_prompt},
+                            {"role": "user", "content": user_prompt},
+                        ],
+                        response_format={"type": "json_object"},
+                        temperature=0.1,
+                    ),
+                    timeout=self._request_timeout,
                 )
                 raw_text = response.choices[0].message.content or ""
                 usage = getattr(response, "usage", None)
@@ -222,18 +307,21 @@ class GroqLLMClient:
                     or (prompt_tokens + completion_tokens)
                 )
                 est_cost = estimate_cost_usd(self._model, prompt_tokens, completion_tokens)
+                token_usage = TokenUsage(
+                    provider="groq",
+                    model=self._model,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=total_tokens,
+                    llm_requests=attempts_made,
+                    estimated_cost_usd=est_cost,
+                    pricing_source=PRICING_TABLE_SOURCE if est_cost is not None else None,
+                )
+                if budget is not None:
+                    budget.record_usage(token_usage)
                 return LLMResponse(
                     raw_text=raw_text,
-                    token_usage=TokenUsage(
-                        provider="groq",
-                        model=self._model,
-                        prompt_tokens=prompt_tokens,
-                        completion_tokens=completion_tokens,
-                        total_tokens=total_tokens,
-                        llm_requests=attempt + 1,
-                        estimated_cost_usd=est_cost,
-                        pricing_source=PRICING_TABLE_SOURCE if est_cost is not None else None,
-                    ),
+                    token_usage=token_usage,
                     provider="groq",
                     model=self._model,
                 )
@@ -244,6 +332,12 @@ class GroqLLMClient:
                         f"Groq API error: {exc}",
                         error_code="LLM_PROVIDER_ERROR",
                         retryable=_is_transient_provider_error(exc),
+                    ) from exc
+                if budget is not None and budget.remaining <= 0:
+                    raise IntelligenceExtractionError(
+                        f"Groq API error (request budget exhausted): {exc}",
+                        error_code="LLM_BUDGET_EXCEEDED",
+                        retryable=False,
                     ) from exc
                 delay = compute_backoff_seconds(attempt)
                 logger.warning(
@@ -268,6 +362,7 @@ def create_llm_client(settings: Settings | None = None) -> LLMClient:
             api_key=cfg.GEMINI_API_KEY.get_secret_value(),
             model=cfg.LLM_MODEL,
             max_retries=cfg.MAX_RETRIES,
+            request_timeout=float(cfg.LLM_REQUEST_TIMEOUT),
         )
 
     if cfg.LLM_PROVIDER == "groq":
@@ -280,6 +375,7 @@ def create_llm_client(settings: Settings | None = None) -> LLMClient:
             api_key=cfg.GROQ_API_KEY.get_secret_value(),
             model=cfg.LLM_MODEL,
             max_retries=cfg.MAX_RETRIES,
+            request_timeout=float(cfg.LLM_REQUEST_TIMEOUT),
         )
 
     raise ConfigurationError(f"Unsupported LLM_PROVIDER: {cfg.LLM_PROVIDER}")

@@ -22,6 +22,7 @@ class ResearchResult(BaseModel):
     duration_ms: int = Field(default=0, ge=0)
     token_usage: TokenUsage = Field(default_factory=TokenUsage)
     execution_trace: list[dict[str, Any]] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
     error: StructuredError | None = None
     started_at: datetime | None = None
     completed_at: datetime | None = None

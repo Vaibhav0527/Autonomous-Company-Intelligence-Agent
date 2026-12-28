@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import time
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime
 from typing import Any, Literal, TypedDict
 
@@ -23,7 +24,11 @@ from backend.app.crawler.resilience import is_retryable_status
 from backend.app.crawler.robots import RobotsPolicy, fetch_robots_policy
 from backend.app.intelligence.confidence import compute_confidence_score
 from backend.app.intelligence.extractor import extract_intelligence_from_batch
-from backend.app.intelligence.llm_client import LLMClient, estimate_cost_usd_exact
+from backend.app.intelligence.llm_client import (
+    LLMClient,
+    LLMRequestBudget,
+    estimate_cost_usd_exact,
+)
 from backend.app.intelligence.tavily_search import (
     SearchClient,
     discover_leadership_via_tavily,
@@ -72,6 +77,7 @@ class ResearchGraphState(TypedDict):
     missing_needs: list[str]
     next_action: Literal["crawl_more", "tavily_enrich", "finalize"]
     stop_reason: str | None
+    warnings: list[str]
     error: StructuredError | None
     execution_trace: list[dict[str, Any]]
     final_result: ResearchResult | None
@@ -189,6 +195,8 @@ class AdaptiveResearchWorkflow:
         max_llm_requests: int | None = None,
         max_search_requests: int | None = None,
         timeout_budget_s: float | None = None,
+        llm_timeout_s: float | None = None,
+        search_timeout_s: float | None = None,
     ) -> None:
         self._crawler = crawler
         self._llm_client = llm_client
@@ -214,12 +222,45 @@ class AdaptiveResearchWorkflow:
         self._timeout_budget_s = (
             timeout_budget_s
             if timeout_budget_s is not None
-            else float(self._settings.REQUEST_TIMEOUT * 4)
+            else float(self._settings.DOMAIN_RESEARCH_TIMEOUT)
+        )
+        self._llm_timeout_s = (
+            llm_timeout_s
+            if llm_timeout_s is not None
+            else float(self._settings.LLM_REQUEST_TIMEOUT)
+        )
+        self._search_timeout_s = (
+            search_timeout_s
+            if search_timeout_s is not None
+            else float(self._settings.SEARCH_REQUEST_TIMEOUT)
         )
         self._robots_by_domain: dict[str, RobotsPolicy] = {}
         self._schedulers_by_domain: dict[str, HostScheduler] = {}
         self._contexts_by_domain: dict[str, BrowserContext] = {}
+        self._budgets_by_domain: dict[str, LLMRequestBudget] = {}
+        self._event_callbacks: dict[str, Callable[[dict[str, Any]], Awaitable[None] | None]] = {}
         self._graph = self._build_graph()
+
+    async def _emit(
+        self,
+        domain: str,
+        stage: str,
+        message: str,
+        *,
+        pages_visited: int = 0,
+    ) -> None:
+        cb = self._event_callbacks.get(domain)
+        if cb is None:
+            return
+        payload = {
+            "domain": domain,
+            "stage": stage,
+            "message": message,
+            "pages_visited": pages_visited,
+        }
+        maybe = cb(payload)
+        if maybe is not None:
+            await maybe
 
     async def _get_context(self, domain: str) -> BrowserContext:
         ctx = self._contexts_by_domain.get(domain)
@@ -401,6 +442,13 @@ class AdaptiveResearchWorkflow:
             max_pages=len(home_seed) + len(html_links) + len(sitemap_links),
         )
         visited = [homepage_url.rstrip("/"), base_url.rstrip("/")]
+        await self._emit(domain, "homepage_loaded", f"Loaded {base_url}", pages_visited=1)
+        await self._emit(
+            domain,
+            "links_discovered",
+            f"Discovered {len(all_discovered)} candidate URLs",
+            pages_visited=1,
+        )
         return {
             "domain": domain,
             "step_count": state["step_count"] + 1,
@@ -447,6 +495,12 @@ class AdaptiveResearchWorkflow:
             selected = ranked[:remaining_budget]
             action = f"adaptive selection for missing {sorted(needs)}"
 
+        await self._emit(
+            state["domain"],
+            "page_selected",
+            f"Selected {len(selected)} pages for crawling",
+            pages_visited=sum(1 for p in state["crawled_pages"] if p.success),
+        )
         return {
             "step_count": state["step_count"] + 1,
             "selected_pages": selected,
@@ -500,10 +554,15 @@ class AdaptiveResearchWorkflow:
             )
             new_pages = list(new_pages)
         except TimeoutError:
+            warnings = [
+                *state["warnings"],
+                "Adaptive crawl timed out; using already-crawled pages.",
+            ]
             return {
                 "step_count": state["step_count"] + 1,
                 "crawl_round": state["crawl_round"] + 1,
                 "last_crawled_count": 0,
+                "warnings": warnings,
                 "execution_trace": _trace(
                     state,
                     node="crawl_pages",
@@ -533,6 +592,13 @@ class AdaptiveResearchWorkflow:
             max_pages=len(state["all_discovered_pages"]) + len(secondary),
         )
         succeeded = sum(1 for p in new_pages if p.success)
+        total_visited = sum(1 for p in state["crawled_pages"] if p.success) + succeeded
+        await self._emit(
+            domain,
+            "page_crawled",
+            f"Crawled {succeeded}/{len(new_pages)} pages (round {state['crawl_round'] + 1})",
+            pages_visited=total_visited,
+        )
         return {
             "step_count": state["step_count"] + 1,
             "crawl_round": state["crawl_round"] + 1,
@@ -551,11 +617,18 @@ class AdaptiveResearchWorkflow:
 
     async def _node_preprocess(self, state: ResearchGraphState) -> dict[str, Any]:
         t0 = time.perf_counter()
-        batch = preprocess_crawled_pages(
+        batch = await asyncio.to_thread(
+            preprocess_crawled_pages,
             state["domain"],
             state["crawled_pages"],
             settings=self._settings,
             max_input_tokens=self._max_input_tokens,
+        )
+        await self._emit(
+            state["domain"],
+            "content_cleaned",
+            f"Cleaned {len(batch.documents)} pages ({batch.formatted_context_tokens} tokens)",
+            pages_visited=sum(1 for p in state["crawled_pages"] if p.success),
         )
         return {
             "step_count": state["step_count"] + 1,
@@ -586,7 +659,12 @@ class AdaptiveResearchWorkflow:
 
         # Avoid redundant LLM calls or exceeding per-domain LLM request budget.
         sig = f"{len(batch.documents)}:{batch.cleaned_chars}"
-        remaining_llm = self._max_llm_requests - state["token_usage"].llm_requests
+        domain_budget = self._budgets_by_domain.get(state["domain"])
+        remaining_llm = (
+            domain_budget.remaining
+            if domain_budget is not None
+            else (self._max_llm_requests - state["token_usage"].llm_requests)
+        )
         if (
             remaining_llm <= 0
             or sig == state["last_preprocessed_signature"]
@@ -614,20 +692,43 @@ class AdaptiveResearchWorkflow:
                 ),
             }
 
+        await self._emit(
+            state["domain"],
+            "llm_extraction_started",
+            "Extracting structured company intelligence",
+            pages_visited=sum(1 for p in state["crawled_pages"] if p.success),
+        )
         try:
             outcome = await asyncio.wait_for(
                 extract_intelligence_from_batch(
                     batch,
                     self._llm_client,
                     max_requests=remaining_llm,
+                    budget=domain_budget,
                 ),
-                timeout=_remaining_timeout(state),
+                timeout=min(self._llm_timeout_s, _remaining_timeout(state)),
             )
+            await self._emit(
+                state["domain"],
+                "llm_extraction_completed",
+                f"Extraction {outcome.intelligence.extraction_status}",
+                pages_visited=sum(1 for p in state["crawled_pages"] if p.success),
+            )
+            merged_usage = _merge_usage(state["token_usage"], outcome.token_usage)
+            if domain_budget is not None:
+                merged_usage = merged_usage.model_copy(
+                    update={
+                        "llm_requests": max(
+                            merged_usage.llm_requests,
+                            domain_budget.used_requests,
+                        )
+                    }
+                )
             return {
                 "step_count": state["step_count"] + 1,
                 "last_preprocessed_signature": sig,
                 "intelligence": outcome.intelligence,
-                "token_usage": _merge_usage(state["token_usage"], outcome.token_usage),
+                "token_usage": merged_usage,
                 "hallucinations_stripped": (
                     state["hallucinations_stripped"] + outcome.hallucinations_stripped
                 ),
@@ -643,8 +744,44 @@ class AdaptiveResearchWorkflow:
                 ),
             }
         except TimeoutError:
+            synced_usage = state["token_usage"]
+            if (
+                domain_budget is not None
+                and domain_budget.used_requests > synced_usage.llm_requests
+            ):
+                synced_usage = synced_usage.model_copy(
+                    update={"llm_requests": domain_budget.used_requests}
+                )
+            if state["intelligence"] is None:
+                err = StructuredError(
+                    error_code="LLM_TIMEOUT",
+                    message="LLM intelligence extraction timed out.",
+                    stage="extract",
+                    domain=state["domain"],
+                    retryable=True,
+                )
+                return {
+                    "step_count": state["step_count"] + 1,
+                    "token_usage": synced_usage,
+                    "stop_reason": "llm_timeout",
+                    "error": err,
+                    "execution_trace": _trace(
+                        state,
+                        node="extract_intelligence",
+                        action="extract structured intelligence via LLM",
+                        outcome="timeout budget exceeded; extraction failed",
+                        t0=t0,
+                    ),
+                }
+            warnings = [
+                *state["warnings"],
+                "Secondary LLM extraction timed out; preserved earlier extraction results.",
+            ]
             return {
                 "step_count": state["step_count"] + 1,
+                "token_usage": synced_usage,
+                "stop_reason": "secondary_llm_timeout",
+                "warnings": warnings,
                 "execution_trace": _trace(
                     state,
                     node="extract_intelligence",
@@ -654,6 +791,23 @@ class AdaptiveResearchWorkflow:
                 ),
             }
         except LeadScopeError as exc:
+            synced_usage = state["token_usage"]
+            if (
+                domain_budget is not None
+                and domain_budget.used_requests > synced_usage.llm_requests
+            ):
+                synced_usage = synced_usage.model_copy(
+                    update={
+                        "llm_requests": domain_budget.used_requests,
+                        "prompt_tokens": max(
+                            synced_usage.prompt_tokens, domain_budget.prompt_tokens
+                        ),
+                        "completion_tokens": max(
+                            synced_usage.completion_tokens, domain_budget.completion_tokens
+                        ),
+                        "total_tokens": max(synced_usage.total_tokens, domain_budget.total_tokens),
+                    }
+                )
             err = StructuredError(
                 error_code=exc.error_code,
                 message=exc.message,
@@ -663,6 +817,7 @@ class AdaptiveResearchWorkflow:
             )
             return {
                 "step_count": state["step_count"] + 1,
+                "token_usage": synced_usage,
                 "error": err,
                 "execution_trace": _trace(
                     state,
@@ -720,8 +875,20 @@ class AdaptiveResearchWorkflow:
                 stop_reason = "max_steps_budget"
         elif can_crawl_more:
             decision = "crawl_more"
+            await self._emit(
+                state["domain"],
+                "additional_research_started",
+                f"Crawling additional pages for missing {needs}",
+                pages_visited=sum(1 for p in state["crawled_pages"] if p.success),
+            )
         elif can_tavily:
             decision = "tavily_enrich"
+            await self._emit(
+                state["domain"],
+                "external_search_started",
+                "Searching Tavily for verified leadership LinkedIn profiles",
+                pages_visited=sum(1 for p in state["crawled_pages"] if p.success),
+            )
         else:
             decision = "finalize"
             if not needs:
@@ -787,7 +954,7 @@ class AdaptiveResearchWorkflow:
                         self._search_client,
                         max_searches=min(2, remaining_searches),
                     ),
-                    timeout=_remaining_timeout(state),
+                    timeout=min(self._search_timeout_s, _remaining_timeout(state)),
                 )
                 updated_intel = disc_res.intelligence
                 total_search_requests += disc_res.search_requests
@@ -810,7 +977,7 @@ class AdaptiveResearchWorkflow:
                         self._search_client,
                         max_searches=remaining_searches,
                     ),
-                    timeout=_remaining_timeout(state),
+                    timeout=min(self._search_timeout_s, _remaining_timeout(state)),
                 )
                 updated_intel = enrich_res.intelligence
                 total_search_requests += enrich_res.search_requests
@@ -848,11 +1015,30 @@ class AdaptiveResearchWorkflow:
             if timed_out
             else f"enriched {total_profiles_enriched} LinkedIn profiles"
         )
+        await self._emit(
+            state["domain"],
+            "external_search_completed",
+            outcome_msg,
+            pages_visited=sum(1 for p in state["crawled_pages"] if p.success),
+        )
+        if total_profiles_enriched > 0:
+            await self._emit(
+                state["domain"],
+                "evidence_verified",
+                f"Verified {total_profiles_enriched} LinkedIn profile(s)",
+                pages_visited=sum(1 for p in state["crawled_pages"] if p.success),
+            )
+        warnings = list(state["warnings"])
+        if timed_out:
+            warnings.append(
+                "External Tavily search timed out; preserved extracted intelligence."
+            )
         return {
             "step_count": state["step_count"] + 1,
             "intelligence": updated_intel,
             "token_usage": _merge_usage(state["token_usage"], search_usage),
             "stop_reason": "timeout_budget" if timed_out else state.get("stop_reason"),
+            "warnings": warnings,
             "execution_trace": _trace(
                 state,
                 node="enrich_linkedin",
@@ -878,6 +1064,14 @@ class AdaptiveResearchWorkflow:
         status = (
             DomainStatus.COMPLETED if err is None and intel is not None else DomainStatus.FAILED
         )
+        if status == DomainStatus.FAILED and err is None:
+            err = StructuredError(
+                error_code="EXTRACTION_FAILED",
+                message="Domain research failed before structured intelligence could be extracted.",
+                stage="extract",
+                domain=state["domain"],
+                retryable=True,
+            )
         trace = _trace(
             state,
             node="finalize",
@@ -896,6 +1090,7 @@ class AdaptiveResearchWorkflow:
             duration_ms=duration_ms,
             token_usage=state["token_usage"],
             execution_trace=trace,
+            warnings=list(state["warnings"]),
             error=err,
             started_at=state["started_at"],
             completed_at=datetime.now(UTC),
@@ -976,9 +1171,14 @@ class AdaptiveResearchWorkflow:
         raw_domain: str,
         *,
         max_pages: int | None = None,
+        on_event: Callable[[dict[str, Any]], Awaitable[None] | None] | None = None,
     ) -> ResearchResult:
         """Execute the adaptive LangGraph workflow for a single domain."""
         page_limit = max_pages or self._settings.MAX_PAGES_PER_DOMAIN
+        norm_key = raw_domain.strip().lower()
+        self._budgets_by_domain[norm_key] = LLMRequestBudget(max_requests=self._max_llm_requests)
+        if on_event is not None:
+            self._event_callbacks[norm_key] = on_event
         initial_state: ResearchGraphState = {
             "domain": raw_domain,
             "max_pages": page_limit,
@@ -1002,6 +1202,7 @@ class AdaptiveResearchWorkflow:
             "missing_needs": [],
             "next_action": "finalize",
             "stop_reason": None,
+            "warnings": [],
             "error": None,
             "execution_trace": [],
             "final_result": None,
@@ -1028,4 +1229,6 @@ class AdaptiveResearchWorkflow:
                 completed_at=datetime.now(UTC),
             )
         finally:
+            self._budgets_by_domain.pop(norm_key, None)
+            self._event_callbacks.pop(norm_key, None)
             await self._close_context(raw_domain)

@@ -70,19 +70,23 @@ class SearchClient(Protocol):
 class TavilySearchClient:
     """Tavily Search API client using the official tavily-python SDK."""
 
-    def __init__(self, api_key: str) -> None:
+    def __init__(self, api_key: str, *, timeout_s: float = 15.0) -> None:
         self._api_key = api_key
+        self._timeout_s = timeout_s
 
     async def search(self, query: str, *, max_results: int = 5) -> list[dict[str, Any]]:
         from tavily import TavilyClient
 
         client = TavilyClient(api_key=self._api_key)
-        response = await asyncio.to_thread(
-            client.search,
-            query=query,
-            search_depth="basic",
-            max_results=max_results,
-            include_domains=["linkedin.com"],
+        response = await asyncio.wait_for(
+            asyncio.to_thread(
+                client.search,
+                query=query,
+                search_depth="basic",
+                max_results=max_results,
+                include_domains=["linkedin.com"],
+            ),
+            timeout=self._timeout_s,
         )
         results = response.get("results", []) if isinstance(response, dict) else []
         return [r for r in results if isinstance(r, dict)]
@@ -93,7 +97,10 @@ def create_search_client(settings: Settings | None = None) -> SearchClient | Non
     cfg = settings or get_settings()
     if not cfg.has_tavily_key or cfg.TAVILY_API_KEY is None:
         return None
-    return TavilySearchClient(api_key=cfg.TAVILY_API_KEY.get_secret_value())
+    return TavilySearchClient(
+        api_key=cfg.TAVILY_API_KEY.get_secret_value(),
+        timeout_s=float(cfg.SEARCH_REQUEST_TIMEOUT),
+    )
 
 
 def _canonical_linkedin_profile(raw_url: str) -> str | None:
