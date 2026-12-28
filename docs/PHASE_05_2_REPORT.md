@@ -2,42 +2,42 @@
 
 **Date:** 2026-12-28  
 **Phase:** 5.2 (Circular Import Removal, Exact Step Budgets, Research Limits, Tavily Founder Discovery, Unrounded Cost Accounting)  
-**Baseline Archive:** [`outputs/output_phase5_1.json`](file:///d:/myproject/SoftwareBrio_assisment/outputs/output_phase5_1.json)  
-**Current Live Output:** [`output.json`](file:///d:/myproject/SoftwareBrio_assisment/output.json)
+**Baseline Archive:** `outputs/output_phase5_1.json` (local archive)
+**Current Live Output:** [`output.json`](../output.json)
 
 ---
 
 ## 1. Issues Fixed
 
 ### 1.1 Circular Import Eliminated
-- **Root Cause:** Importing [`backend/app/intelligence/__init__.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/__init__.py) eagerly imported [`backend/app/intelligence/service.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/service.py), which imported `AdaptiveResearchWorkflow` from [`backend/app/agents/research_graph.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/agents/research_graph.py), creating `research_graph -> intelligence.__init__ -> service -> research_graph` whenever `test_phase5_agent_and_tavily.py` or `research_graph.py` was imported first.
-- **Fix:** Removed the eager `service` import from [`backend/app/intelligence/__init__.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/__init__.py) so `intelligence.__init__` only exports intelligence primitives (`confidence`, `extractor`, `llm_client`, `tavily_search`), while orchestration remains cleanly in `backend.app.intelligence.service`.
+- **Root Cause:** Importing [`backend/app/intelligence/__init__.py`](../backend/app/intelligence/__init__.py) eagerly imported [`backend/app/intelligence/service.py`](../backend/app/intelligence/service.py), which imported `AdaptiveResearchWorkflow` from [`backend/app/agents/research_graph.py`](../backend/app/agents/research_graph.py), creating `research_graph -> intelligence.__init__ -> service -> research_graph` whenever `test_phase5_agent_and_tavily.py` or `research_graph.py` was imported first.
+- **Fix:** Removed the eager `service` import from [`backend/app/intelligence/__init__.py`](../backend/app/intelligence/__init__.py) so `intelligence.__init__` only exports intelligence primitives (`confidence`, `extractor`, `llm_client`, `tavily_search`), while orchestration remains cleanly in `backend.app.intelligence.service`.
 
 ### 1.2 Exact Adaptive Step Budget (`MAX_AGENT_STEPS = 15`)
 - **Root Cause:** `AdaptiveResearchWorkflow._node_evaluate()` checked `step_count + 6 <= max_steps` and `step_count + 2 <= max_steps` without accounting for the step consumed by `evaluate_completeness` itself, causing `max_steps=12` to execute `13` steps, while the old default `10` stopped at `7` steps without adaptive round 2.
 - **Fixes:**
-  - [`backend/app/core/config.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/core/config.py): Added `MAX_AGENT_STEPS: int = Field(default=15, ge=7, le=50)` (included in `redacted_summary()`).
-  - [`backend/app/agents/research_graph.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/agents/research_graph.py):
+  - [`backend/app/core/config.py`](../backend/app/core/config.py): Added `MAX_AGENT_STEPS: int = Field(default=15, ge=7, le=50)` (included in `redacted_summary()`).
+  - [`backend/app/agents/research_graph.py`](../backend/app/agents/research_graph.py):
     - Defaulted `max_steps` to `settings.MAX_AGENT_STEPS` (`15`).
     - Corrected step accounting in `_node_evaluate()` (`step_count + 7 <= max_steps` for `crawl_more`, `step_count + 3 <= max_steps` for `tavily_enrich`, and `step_count + 2 > max_steps` for forced `finalize`).
     - Added `_budget_router` conditional edges after `select_pages`, `crawl_pages`, `preprocess_content`, and `extract_intelligence` so even small budgets or mid-round timeouts jump straight to `finalize` without ever exceeding `max_steps`.
 
 ### 1.3 Research Limits, Deadlines & Retry Accounting
 - **Fixes:**
-  - **Enforced `max_depth`:** [`backend/app/intelligence/service.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/service.py) now passes `max_depth` to `AdaptiveResearchWorkflow(..., max_depth=max_depth)`, and `_node_evaluate()` checks `state["crawl_round"] < self._max_depth`.
+  - **Enforced `max_depth`:** [`backend/app/intelligence/service.py`](../backend/app/intelligence/service.py) now passes `max_depth` to `AdaptiveResearchWorkflow(..., max_depth=max_depth)`, and `_node_evaluate()` checks `state["crawl_round"] < self._max_depth`.
   - **Overall Deadlines:** Wrapped `discover_homepage` (`fetch_robots_policy`, `fetch_page`, `_fetch_sitemap`) and `enrich_linkedin` (`discover_leadership_via_tavily`, `enrich_missing_linkedin_profiles`) in `asyncio.wait_for(..., timeout=_remaining_timeout(state))`, matching `crawl_pages` and `extract_intelligence`.
-  - **Retry & Duplicate-Call Accounting:** `GeminiLLMClient` and `GroqLLMClient` in [`backend/app/intelligence/llm_client.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/llm_client.py) now report `llm_requests = attempt + 1`; [`backend/app/intelligence/extractor.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/extractor.py) accepts `max_requests` to cap JSON repair retries within remaining budget; `AdaptiveResearchWorkflow._node_extract()` tracks `last_preprocessed_signature` to skip duplicate LLM calls when no new cleaned content was added.
+  - **Retry & Duplicate-Call Accounting:** `GeminiLLMClient` and `GroqLLMClient` in [`backend/app/intelligence/llm_client.py`](../backend/app/intelligence/llm_client.py) now report `llm_requests = attempt + 1`; [`backend/app/intelligence/extractor.py`](../backend/app/intelligence/extractor.py) accepts `max_requests` to cap JSON repair retries within remaining budget; `AdaptiveResearchWorkflow._node_extract()` tracks `last_preprocessed_signature` to skip duplicate LLM calls when no new cleaned content was added.
   - **Trace Stop Reasons:** `_node_evaluate()` and timeout/skip paths record explicit `stop_reason` values (`all_fields_satisfied`, `max_crawl_depth`, `max_steps_budget`, `max_llm_requests`, `no_uncrawled_targets`, `timeout_budget`).
 
 ### 1.4 External Search (Missing Founder Discovery + Profile Verification)
 - **Fixes:**
-  - [`backend/app/intelligence/tavily_search.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/tavily_search.py): Added `discover_leadership_via_tavily()` for domains where `leadership` is initially empty, requiring a canonical `/in/` URL, plausible person name in the profile owner segment, slug consistency, target company affiliation, and leadership/founder role while rejecting investors, advisors, customers, and executives of other organizations.
-  - [`backend/app/agents/research_graph.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/agents/research_graph.py): Updated `_node_evaluate()` and `_node_enrich_linkedin()` to run founder discovery when `leadership` is empty and profile enrichment when `linkedin_url` is missing.
+  - [`backend/app/intelligence/tavily_search.py`](../backend/app/intelligence/tavily_search.py): Added `discover_leadership_via_tavily()` for domains where `leadership` is initially empty, requiring a canonical `/in/` URL, plausible person name in the profile owner segment, slug consistency, target company affiliation, and leadership/founder role while rejecting investors, advisors, customers, and executives of other organizations.
+  - [`backend/app/agents/research_graph.py`](../backend/app/agents/research_graph.py): Updated `_node_evaluate()` and `_node_enrich_linkedin()` to run founder discovery when `leadership` is empty and profile enrichment when `linkedin_url` is missing.
 
 ### 1.5 Configuration Alignment & Unrounded Cost Accounting
 - **Fixes:**
-  - Aligned `.env`, [`.env.example`](file:///d:/myproject/SoftwareBrio_assisment/.env.example), and [`backend/app/core/config.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/core/config.py) on `LLM_MODEL=gemini-3.5-flash-lite` and `MAX_AGENT_STEPS=15`, preserving all existing API credentials.
-  - Added `estimate_cost_usd_exact()` in [`backend/app/intelligence/llm_client.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/llm_client.py) and updated `_sum_token_usage()`, `_merge_usage()`, and `_aggregate_job_tokens()` to sum unrounded intermediate costs before rounding once at the boundary, reporting `0.0` search cost when `search_requests == 0` and `None` when `search_requests > 0` without configured pricing.
+  - Aligned `.env`, [`.env.example`](../.env.example), and [`backend/app/core/config.py`](../backend/app/core/config.py) on `LLM_MODEL=gemini-3.5-flash-lite` and `MAX_AGENT_STEPS=15`, preserving all existing API credentials.
+  - Added `estimate_cost_usd_exact()` in [`backend/app/intelligence/llm_client.py`](../backend/app/intelligence/llm_client.py) and updated `_sum_token_usage()`, `_merge_usage()`, and `_aggregate_job_tokens()` to sum unrounded intermediate costs before rounding once at the boundary, reporting `0.0` search cost when `search_requests == 0` and `None` when `search_requests > 0` without configured pricing.
 
 ---
 

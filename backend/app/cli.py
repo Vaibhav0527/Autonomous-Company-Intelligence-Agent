@@ -14,12 +14,14 @@ from backend.app.core.config import get_settings
 from backend.app.core.exceptions import ConfigurationError, DomainValidationError
 from backend.app.core.logging import configure_logging, get_logger
 from backend.app.crawler.playwright_crawler import DomainCrawlResult, PlaywrightCrawler
+from backend.app.database.repository import ResearchRepository
 from backend.app.database.session import init_db
 from backend.app.intelligence.llm_client import create_llm_client
 from backend.app.intelligence.service import run_research_job
 from backend.app.processing.pipeline import PreprocessingBatchResult, preprocess_crawl_result
 from backend.app.schemas.common import DomainStatus, JobStatus, StructuredError
 from backend.app.schemas.job import ResearchJob, ResearchResult
+from backend.app.services.export_service import export_job_csv
 from backend.app.utils.domain import validate_domain
 
 logger = get_logger(__name__)
@@ -76,6 +78,16 @@ def build_parser() -> argparse.ArgumentParser:
             f"Optional destination path for JSON export "
             f"(defaults to {DEFAULT_CRAWL_OUTPUT} in --crawl-only)."
         ),
+    )
+    parser.add_argument(
+        "--csv",
+        default=None,
+        help="Optional destination path for formula-safe CSV export.",
+    )
+    parser.add_argument(
+        "--import-json",
+        default=None,
+        help="Import a generated ResearchJob JSON file into SQLite for dashboard inspection.",
     )
     parser.add_argument(
         "--init-db",
@@ -265,6 +277,59 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("SQLite database initialized successfully.")
         return 0
 
+    if args.import_json:
+        src_path = Path(args.import_json)
+        if not src_path.exists():
+            print(f"File not found: {src_path}", file=sys.stderr)
+            return 1
+        try:
+            imported_job = ResearchJob.model_validate_json(src_path.read_bytes())
+        except (OSError, ValueError):
+            print("Cannot read a valid ResearchJob archive.", file=sys.stderr)
+            return 1
+        domains = [record.domain for record in imported_job.results]
+        if (
+            not domains
+            or sorted(domains) != sorted(imported_job.domains)
+            or len(domains) != len(set(domains))
+        ):
+            print("Expected exactly one result per archived domain.", file=sys.stderr)
+            return 1
+        if imported_job.status in {JobStatus.RUNNING, JobStatus.QUEUED, JobStatus.PENDING}:
+            print("Only finalized jobs can be imported.", file=sys.stderr)
+            return 1
+        engine = init_db(settings.DATABASE_URL)
+        try:
+            repo = ResearchRepository(engine)
+            existing = repo.get_job(imported_job.job_id)
+            if existing is not None:
+                print("Job ID already exists. No records changed.", file=sys.stderr)
+                return 1
+            repo.create_job(
+                job_id=imported_job.job_id,
+                domains=imported_job.domains,
+                max_pages_per_domain=settings.MAX_PAGES_PER_DOMAIN,
+                enable_external_search=settings.has_tavily_key,
+            )
+            for res in imported_job.results:
+                annotated = res.model_copy(
+                    update={
+                        "warnings": [
+                            *res.warnings,
+                            "Imported from saved JSON archive (not a live session run).",
+                        ]
+                    }
+                )
+                repo.upsert_domain_result(imported_job.job_id, annotated)
+            repo.finalize_job(imported_job.job_id, imported_job.status, error=imported_job.error)
+            print(
+                f"Imported job {imported_job.job_id} "
+                f"({len(imported_job.results)} domains) into the dashboard database."
+            )
+            return 0
+        finally:
+            engine.dispose()
+
     if not args.domains:
         parser.print_help()
         return 0
@@ -422,5 +487,34 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     final_payload = job.model_dump(mode="json")
     _atomic_write_json(output_path, final_payload)
+    if args.csv:
+        csv_path = Path(args.csv)
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
+        # Build CSV via the shared export_service using an in-memory SQLite-free adapter.
+        from backend.app.database.models import CompanyResultRecord, ResearchJobRecord
+
+        job_rec = ResearchJobRecord(
+            id=job.job_id,
+            status=job.status.value,
+            domains_json=json.dumps(job.domains),
+            total_domains=len(job.domains),
+            completed_domains=len(job.results),
+            token_usage_json=job.total_token_usage.model_dump_json(),
+            error_json=job.error.model_dump_json() if job.error else None,
+            created_at=job.created_at,
+            updated_at=job.updated_at,
+        )
+        res_recs = [
+            CompanyResultRecord(
+                job_id=job.job_id,
+                domain=r.domain,
+                status=r.status.value,
+                result_json=r.model_dump_json(),
+                error_json=r.error.model_dump_json() if r.error else None,
+            )
+            for r in job.results
+        ]
+        csv_bytes = export_job_csv(job_rec, res_recs)
+        csv_path.write_bytes(csv_bytes)
     print(json.dumps(final_payload, indent=2))
     return 0 if job.status in (JobStatus.COMPLETED, JobStatus.PARTIAL_FAILURE) else 1

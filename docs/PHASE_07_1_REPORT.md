@@ -7,16 +7,16 @@
 
 ## 1. Bugs Fixed
 
-1. **Results Job Switching ([`App.tsx`](file:///d:/myproject/SoftwareBrio_assisment/frontend/src/App.tsx), [`ResultsPage.tsx`](file:///d:/myproject/SoftwareBrio_assisment/frontend/src/pages/ResultsPage.tsx)):**
+1. **Results Job Switching ([`App.tsx`](../frontend/src/App.tsx), [`ResultsPage.tsx`](../frontend/src/pages/ResultsPage.tsx)):**
    - Updated `onSelectJob` in `App.tsx` to call `navigate(\`#/results/${id}\`)` alongside `setActiveJobId(id)` so switching jobs updates the URL hash, results table, and JSON/CSV export links consistently across browser back, forward, refresh, History, and Company Details navigation.
-2. **Workspace Stale Data & Error Handling ([`WorkspacePage.tsx`](file:///d:/myproject/SoftwareBrio_assisment/frontend/src/pages/WorkspacePage.tsx)):**
+2. **Workspace Stale Data & Error Handling ([`WorkspacePage.tsx`](../frontend/src/pages/WorkspacePage.tsx)):**
    - Cleared previous `job`, `events`, `loadError`, and SSE subscriptions immediately when `activeJobId` changes.
    - Added a request-sequence guard (`activeRequestRef`) so slow in-flight `fetchResearchJob` responses or SSE events cannot overwrite a newer job selection.
    - Added explicit `404` / network error state rendering with **Retry Load** and **Return to History** actions.
-3. **Settings Consistency ([`format.ts`](file:///d:/myproject/SoftwareBrio_assisment/frontend/src/utils/format.ts), [`HomePage.tsx`](file:///d:/myproject/SoftwareBrio_assisment/frontend/src/pages/HomePage.tsx), [`WorkspacePage.tsx`](file:///d:/myproject/SoftwareBrio_assisment/frontend/src/pages/WorkspacePage.tsx), [`SettingsPage.tsx`](file:///d:/myproject/SoftwareBrio_assisment/frontend/src/pages/SettingsPage.tsx)):**
+3. **Settings Consistency ([`format.ts`](../frontend/src/utils/format.ts), [`HomePage.tsx`](../frontend/src/pages/HomePage.tsx), [`WorkspacePage.tsx`](../frontend/src/pages/WorkspacePage.tsx), [`SettingsPage.tsx`](../frontend/src/pages/SettingsPage.tsx)):**
    - Replaced Home's hardcoded `[5, 10, 15, 20]` `<select>` with a validated numeric input using shared `MIN_PAGES_PER_DOMAIN = 1`, `MAX_PAGES_PER_DOMAIN = 50`, and `clampMaxPages()` across Home, Workspace, and Settings.
    - Verified `1`, `6`, `20`, `37`, and `50` display identically and submit matching `max_pages_per_domain` payloads to `POST /api/research`.
-4. **UI Polish ([`HomePage.tsx`](file:///d:/myproject/SoftwareBrio_assisment/frontend/src/pages/HomePage.tsx)):**
+4. **UI Polish ([`HomePage.tsx`](../frontend/src/pages/HomePage.tsx)):**
    - Added a bespoke Sage/Sand/Dusty Rose/Dark Teal SVG pipeline diagram (`01 Discovery -> 02 Extraction -> 03 Dossier`) and improved small-text contrast and hierarchy while preserving the established design system.
 
 ---

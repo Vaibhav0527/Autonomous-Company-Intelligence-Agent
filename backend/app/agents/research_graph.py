@@ -990,7 +990,7 @@ class AdaptiveResearchWorkflow:
         except TimeoutError:
             timed_out = True
 
-        if state["preprocessed"] is not None and total_profiles_enriched > 0:
+        if state["preprocessed"] is not None and updated_intel != intel:
             breakdown = compute_confidence_score(
                 updated_intel,
                 state["preprocessed"],

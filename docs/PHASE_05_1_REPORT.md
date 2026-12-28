@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-28  
 **Phase:** 5.1 (Corrective Improvements on LangGraph Agent, Affiliation Verification, Tavily Identity Matching, Pricing & Budgets)  
-**Baseline Archive:** [`outputs/output_phase5.json`](file:///d:/myproject/SoftwareBrio_assisment/outputs/output_phase5.json)  
-**Current Live Output:** [`output.json`](file:///d:/myproject/SoftwareBrio_assisment/output.json)
+**Baseline Archive:** `outputs/output_phase5.json` (local archive)
+**Current Live Output:** [`output.json`](../output.json)
 
 ---
 
@@ -12,8 +12,8 @@
 ### 1.1 Leadership Affiliation Regression
 - **Root Cause:** On `supabase.com`, external investors and founders of other companies (e.g., `Guillermo Rauch - Vercel Founder`, `Jason Warner - GitHub CTO`, `Chris Nguyen - LogDNA Founder`, `Ankit Jain - Infinitus Founder`, `Ben Tossell - Makerpad Founder`) appeared in an "Individual Investors" section on `/company` and were accepted because the page category was `ABOUT`/`TEAM` and section headings were stripped during Trafilatura cleaning.
 - **Fixes:**
-  - [`backend/app/processing/cleaner.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/processing/cleaner.py): Preserved `## <heading>` section markers on `h1`–`h4` headings in Trafilatura output so section boundaries remain visible to downstream verification.
-  - [`backend/app/intelligence/extractor.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/extractor.py):
+  - [`backend/app/processing/cleaner.py`](../backend/app/processing/cleaner.py): Preserved `## <heading>` section markers on `h1`–`h4` headings in Trafilatura output so section boundaries remain visible to downstream verification.
+  - [`backend/app/intelligence/extractor.py`](../backend/app/intelligence/extractor.py):
     - Expanded `_NON_LEADERSHIP_HEADING_RE` to recognize `individual|angel|featured` investors, `backers`, `advisors`, `partners`, `customers`, and `portfolio` sections.
     - Added `_role_belongs_to_other_org()` to reject roles explicitly belonging to another organization when that organization does not match the target company/domain.
     - Updated `_has_company_affiliation()` so appearance on an `ABOUT`/`TEAM` page alone is no longer sufficient without a verified role or explicit `leadership:` card context.
@@ -22,23 +22,23 @@
 ### 1.2 Tavily Identity Verification
 - **Root Cause:** `_score_search_candidate()` previously checked snippet text loosely, allowing a LinkedIn profile belonging to one person (e.g., Bob Patel) to be accepted for another person (e.g., Alice Wong) when the search snippet mentioned interviewing Alice Wong.
 - **Fixes:**
-  - [`backend/app/intelligence/tavily_search.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/tavily_search.py): Updated `_score_search_candidate()` to require all normalized name tokens of the target person in the LinkedIn profile `title`'s owner segment (before `-` or `|`) and to verify alphabetic URL slug consistency against the target name. Incidental snippet mentions and mismatched profile titles/slugs are rejected.
+  - [`backend/app/intelligence/tavily_search.py`](../backend/app/intelligence/tavily_search.py): Updated `_score_search_candidate()` to require all normalized name tokens of the target person in the LinkedIn profile `title`'s owner segment (before `-` or `|`) and to verify alphabetic URL slug consistency against the target name. Incidental snippet mentions and mismatched profile titles/slugs are rejected.
 
 ### 1.3 Model Pricing & Cost Tracking
 - **Root Cause:** `gemini-3.5-flash-lite` was absent from `_MODEL_PRICING_PER_1M`, causing `estimated_cost_usd` and `pricing_source` to be `null` in live runs. Zero-usage vs. unknown-pricing states were also not cleanly separated.
 - **Fixes:**
-  - [`backend/app/intelligence/llm_client.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/llm_client.py):
+  - [`backend/app/intelligence/llm_client.py`](../backend/app/intelligence/llm_client.py):
     - Added `"gemini-3.5-flash-lite": (0.30, 2.50)` (`$0.30` input / `$2.50` output per 1M tokens), verified against official Google Gemini API pricing (`https://ai.google.dev/gemini-api/docs/pricing`, checked `2026-12-28`).
     - Updated `PRICING_TABLE_SOURCE` with source URLs and check date (`2026-12-28`).
     - Updated `estimate_cost_usd()` to return `0.0` when `prompt_tokens == 0 and completion_tokens == 0` for a priced model, and `None` only when model pricing is genuinely unknown; rounded per-request/per-domain costs to 8 decimal places.
-  - [`backend/app/schemas/common.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/schemas/common.py): Added `currency: str = Field(default="USD")` to `TokenUsage`.
-  - [`backend/app/intelligence/tavily_search.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/tavily_search.py): Returns `0.0` for `estimated_search_cost_usd` when `search_requests == 0`, while keeping `None` when `search_requests > 0` without a configured unit cost.
+  - [`backend/app/schemas/common.py`](../backend/app/schemas/common.py): Added `currency: str = Field(default="USD")` to `TokenUsage`.
+  - [`backend/app/intelligence/tavily_search.py`](../backend/app/intelligence/tavily_search.py): Returns `0.0` for `estimated_search_cost_usd` when `search_requests == 0`, while keeping `None` when `search_requests > 0` without a configured unit cost.
 
 ### 1.4 Strict Execution Budgets
 - **Root Cause:** The default `max_steps=10` budget was exceeded by `vapi.ai` in Phase 5 (recording `12` steps) because `evaluate_completeness` did not account for `finalize` or multi-step `crawl_more` loops, and `crawl_pages` did not enforce `MAX_CRAWL_DEPTH` or `timeout_budget_s` across nodes.
 - **Fixes:**
-  - [`backend/app/core/config.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/core/config.py): Added `MAX_LLM_REQUESTS_PER_DOMAIN` (default `3`, range `1..10`) and `MAX_SEARCH_REQUESTS_PER_DOMAIN` (default `5`, range `0..20`).
-  - [`backend/app/agents/research_graph.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/agents/research_graph.py):
+  - [`backend/app/core/config.py`](../backend/app/core/config.py): Added `MAX_LLM_REQUESTS_PER_DOMAIN` (default `3`, range `1..10`) and `MAX_SEARCH_REQUESTS_PER_DOMAIN` (default `5`, range `0..20`).
+  - [`backend/app/agents/research_graph.py`](../backend/app/agents/research_graph.py):
     - Reserved `finalize` in `_budget_exhausted()` (`step_count + 1 >= max_steps`) and checked remaining step headroom before routing to `crawl_more` (`step_count + 6 <= max_steps`) or `tavily_enrich` (`step_count + 2 <= max_steps`).
     - Enforced `max_llm_requests`, `max_search_requests`, and `MAX_CRAWL_DEPTH`.
     - Wrapped async crawl/search/LLM work with `asyncio.wait_for(..., timeout=_remaining_timeout(state))` so timeout exhaustion preserves partial results and terminates cleanly via `finalize`.
@@ -46,29 +46,29 @@
 ### 1.5 Confidence Calibration
 - **Root Cause:** `vapi.ai` received `0.85` confidence in Phase 5 despite having no verified leadership or personal LinkedIn profiles.
 - **Fixes:**
-  - [`backend/app/intelligence/confidence.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/confidence.py): Capped confidence at `0.72` when `not intelligence.leadership and not has_grounded_linkedin` (`0.65` when `not has_grounded_emails`), and `0.85` when `intelligence.leadership and not has_grounded_linkedin`.
+  - [`backend/app/intelligence/confidence.py`](../backend/app/intelligence/confidence.py): Capped confidence at `0.72` when `not intelligence.leadership and not has_grounded_linkedin` (`0.65` when `not has_grounded_emails`), and `0.85` when `intelligence.leadership and not has_grounded_linkedin`.
 
 ### 1.6 Configuration Hygiene
 - **Fixes:**
-  - Restored [`.env.example`](file:///d:/myproject/SoftwareBrio_assisment/.env.example) with safe empty API key placeholders and `LLM_MODEL=gemini-3.5-flash-lite` (plus `MAX_CRAWL_DEPTH=2`, `RESPECT_ROBOTS_TXT=true`, `MAX_LLM_REQUESTS_PER_DOMAIN`, `MAX_SEARCH_REQUESTS_PER_DOMAIN`).
+  - Restored [`.env.example`](../.env.example) with safe empty API key placeholders and `LLM_MODEL=gemini-3.5-flash-lite` (plus `MAX_CRAWL_DEPTH=2`, `RESPECT_ROBOTS_TXT=true`, `MAX_LLM_REQUESTS_PER_DOMAIN`, `MAX_SEARCH_REQUESTS_PER_DOMAIN`).
   - Existing `.env` credentials were never exposed, overwritten, or committed, and `.env` remains ignored by `.gitignore`.
 
 ---
 
 ## 2. Modified & Added Files
 
-- [`backend/app/core/config.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/core/config.py)
-- [`backend/app/schemas/common.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/schemas/common.py)
-- [`backend/app/processing/cleaner.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/processing/cleaner.py)
-- [`backend/app/intelligence/extractor.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/extractor.py)
-- [`backend/app/intelligence/llm_client.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/llm_client.py)
-- [`backend/app/intelligence/tavily_search.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/tavily_search.py)
-- [`backend/app/intelligence/confidence.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/confidence.py)
-- [`backend/app/agents/research_graph.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/agents/research_graph.py)
-- [`.env.example`](file:///d:/myproject/SoftwareBrio_assisment/.env.example)
-- [`backend/tests/test_phase5_1_regressions.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/tests/test_phase5_1_regressions.py) (4 new regression tests)
-- [`outputs/output_phase5.json`](file:///d:/myproject/SoftwareBrio_assisment/outputs/output_phase5.json) (archived Phase 5 baseline)
-- [`output.json`](file:///d:/myproject/SoftwareBrio_assisment/output.json) (regenerated live output)
+- [`backend/app/core/config.py`](../backend/app/core/config.py)
+- [`backend/app/schemas/common.py`](../backend/app/schemas/common.py)
+- [`backend/app/processing/cleaner.py`](../backend/app/processing/cleaner.py)
+- [`backend/app/intelligence/extractor.py`](../backend/app/intelligence/extractor.py)
+- [`backend/app/intelligence/llm_client.py`](../backend/app/intelligence/llm_client.py)
+- [`backend/app/intelligence/tavily_search.py`](../backend/app/intelligence/tavily_search.py)
+- [`backend/app/intelligence/confidence.py`](../backend/app/intelligence/confidence.py)
+- [`backend/app/agents/research_graph.py`](../backend/app/agents/research_graph.py)
+- [`.env.example`](../.env.example)
+- [`backend/tests/test_phase5_1_regressions.py`](../backend/tests/test_phase5_1_regressions.py) (4 new regression tests)
+- `outputs/output_phase5.json` (local archive) (archived Phase 5 baseline)
+- [`output.json`](../output.json) (regenerated live output)
 
 ---
 

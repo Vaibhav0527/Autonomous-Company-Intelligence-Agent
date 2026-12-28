@@ -1,5 +1,5 @@
 {
-  "job_id": "3ffb7fdd-e50b-4f23-8178-b47c8f940cd0",
+  "job_id": "018ca085-2c6d-4820-9765-ee71c3574427",
   "domains": [
     "postman.com",
     "supabase.com",
@@ -13,8 +13,8 @@
       "intelligence": {
         "company_name": "Postman",
         "domain": "postman.com",
-        "company_overview": "Postman is an API platform for building and using APIs that simplifies each step of the API lifecycle and streamlines collaboration. It serves developers, QA engineers, API and platform teams, and enterprises across the world.",
-        "target_audience_icp": "Developers, QA engineers, API and platform teams, and enterprises building, testing, managing, and distributing APIs at scale.",
+        "company_overview": "Postman is an API platform for building and using APIs that simplifies each step of the API lifecycle. It serves developers, QA engineers, API and platform teams, security teams, and enterprises across the world.",
+        "target_audience_icp": "Developers, QA engineers, API and platform teams, security and governance teams, and enterprise organizations building, managing, and distributing APIs at scale.",
         "contact_info": {
           "emails": [
             "info@postman.com",
@@ -45,7 +45,7 @@
           }
         ],
         "leadership_availability": "available",
-        "confidence_score": 1.0,
+        "confidence_score": 0.79,
         "extraction_status": "complete",
         "sources": [
           {
@@ -228,16 +228,16 @@
       "pages_discovered": 94,
       "pages_crawled": 8,
       "pages_visited": 8,
-      "duration_ms": 76411,
+      "duration_ms": 46169,
       "token_usage": {
         "provider": "gemini",
         "model": "gemini-3.5-flash-lite",
-        "prompt_tokens": 9357,
-        "completion_tokens": 492,
-        "total_tokens": 9849,
-        "llm_requests": 1,
+        "prompt_tokens": 9099,
+        "completion_tokens": 502,
+        "total_tokens": 9601,
+        "llm_requests": 2,
         "search_requests": 3,
-        "estimated_cost_usd": 0.0040371,
+        "estimated_cost_usd": 0.0039847,
         "estimated_search_cost_usd": null,
         "currency": "USD",
         "pricing_source": "Google Gemini API Pricing (https://ai.google.dev/gemini-api/docs/pricing, 2026-12-28) & Groq Pricing (https://groq.com/pricing, 2026-12-28)"
@@ -248,7 +248,7 @@
           "node": "discover_homepage",
           "action": "crawl https://postman.com/ and discover links",
           "outcome": "200 OK; discovered 69 candidate URLs",
-          "duration_ms": 17511
+          "duration_ms": 11284
         },
         {
           "step": 2,
@@ -262,21 +262,21 @@
           "node": "crawl_pages",
           "action": "crawl 7 pages (round 1)",
           "outcome": "7/7 succeeded",
-          "duration_ms": 38183
+          "duration_ms": 24262
         },
         {
           "step": 4,
           "node": "preprocess_content",
           "action": "clean and budget 8 crawled pages",
-          "outcome": "8 docs, 8227 fmt tokens",
-          "duration_ms": 5737
+          "outcome": "8 docs, 7978 fmt tokens",
+          "duration_ms": 3219
         },
         {
           "step": 5,
           "node": "extract_intelligence",
           "action": "extract structured intelligence via LLM",
-          "outcome": "status=complete, tokens=9849",
-          "duration_ms": 2544
+          "outcome": "status=complete, tokens=9601",
+          "duration_ms": 4963
         },
         {
           "step": 6,
@@ -290,7 +290,7 @@
           "node": "enrich_linkedin",
           "action": "Tavily search (3 queries)",
           "outcome": "enriched 2 LinkedIn profiles",
-          "duration_ms": 7640
+          "duration_ms": 2419
         },
         {
           "step": 8,
@@ -300,9 +300,10 @@
           "duration_ms": 0
         }
       ],
+      "warnings": [],
       "error": null,
-      "started_at": "2026-12-27T20:32:57.616656Z",
-      "completed_at": "2026-12-27T20:34:14.028567Z"
+      "started_at": "2026-12-28T09:56:33.372322Z",
+      "completed_at": "2026-12-28T09:57:19.541498Z"
     },
     {
       "domain": "vapi.ai",
@@ -310,8 +311,8 @@
       "intelligence": {
         "company_name": "Vapi",
         "domain": "vapi.ai",
-        "company_overview": "Vapi provides an API-first voice AI platform that enables businesses to build, test, and deploy customized conversational voice agents at enterprise scale. It serves developers, scaling tech companies, and enterprise customer experience teams looking to automate phone operations.",
-        "target_audience_icp": "Developers, engineering teams, and enterprise customer experience leaders seeking to deploy, scale, and customize real-time conversational voice AI agents.",
+        "company_overview": "Vapi provides a developer-first, enterprise-ready voice AI platform that enables businesses to build, test, and deploy conversational voice agents at scale. It serves organizations ranging from fast-growing startups to global enterprises looking to automate and enhance customer experience.",
+        "target_audience_icp": "Developers, engineering teams, and enterprises seeking scalable conversational voice AI and customer support infrastructure.",
         "contact_info": {
           "emails": [
             "support@vapi.ai"
@@ -319,9 +320,22 @@
           "emails_availability": "available",
           "contact_page_url": "https://vapi.ai/support"
         },
-        "leadership": [],
-        "leadership_availability": "confirmed_empty",
-        "confidence_score": 0.72,
+        "leadership": [
+          {
+            "name": "Jordan Dearsley",
+            "role": "Founder & CEO",
+            "linkedin_url": "https://www.linkedin.com/in/jordandearsley",
+            "source_url": "https://vapi.ai/vapicon/speakers"
+          },
+          {
+            "name": "Nikhil Gupta",
+            "role": "Founder & CTO",
+            "linkedin_url": null,
+            "source_url": "https://vapi.ai/vapicon/speakers"
+          }
+        ],
+        "leadership_availability": "available",
+        "confidence_score": 0.925,
         "extraction_status": "complete",
         "sources": [
           {
@@ -484,22 +498,43 @@
             "field_name": "llm_citation",
             "excerpt": null,
             "source_type": "website"
+          },
+          {
+            "url": "https://vapi.ai/vapicon/speakers",
+            "page_category": "blog",
+            "field_name": "leadership",
+            "excerpt": "- Jordan Dearsley, Founder & CEO @ Vapi [...] ## Jordan Dearsley Founder & CEO @ Vapi - Nikhil Gupta, Founder & CTO",
+            "source_type": "tavily"
+          },
+          {
+            "url": "https://vapi.ai/vapicon/speakers",
+            "page_category": "blog",
+            "field_name": "leadership",
+            "excerpt": "- Nikhil Gupta, Founder & CTO @ Vapi ## Nikhil Gupta Founder & CTO @ Vapi - Harrison Chase, Co-Founder & CEO @ Lan",
+            "source_type": "tavily"
+          },
+          {
+            "url": "https://www.linkedin.com/in/jordandearsley",
+            "page_category": "team",
+            "field_name": "leadership",
+            "excerpt": "https://www.linkedin.com/in/jordandearsley \u2014 # Jordan D Headline: Co-Founder @ Superpowered (YC W21) Current role: Founder, CEO Seniority: Founder, General Management Location: San Francisco, California, United States Experience: 6 years 7 months LinkedIn: \u00b7 33,396 followers Description: I\u2019m Jordan and I\u2019m one of the cofounders of Vapi \u26a1\ufe0f [...] ## Experience - Founder, CEO at Vapi (Aug 2023 to present) - Founder, CEO at Superpowered (YC W21) (Dec",
+            "source_type": "tavily"
           }
         ]
       },
       "pages_discovered": 45,
       "pages_crawled": 10,
       "pages_visited": 10,
-      "duration_ms": 79027,
+      "duration_ms": 61167,
       "token_usage": {
         "provider": "gemini",
         "model": "gemini-3.5-flash-lite",
-        "prompt_tokens": 9709,
-        "completion_tokens": 552,
-        "total_tokens": 10261,
-        "llm_requests": 2,
-        "search_requests": 1,
-        "estimated_cost_usd": 0.0042927,
+        "prompt_tokens": 9689,
+        "completion_tokens": 536,
+        "total_tokens": 10225,
+        "llm_requests": 3,
+        "search_requests": 3,
+        "estimated_cost_usd": 0.0042467,
         "estimated_search_cost_usd": null,
         "currency": "USD",
         "pricing_source": "Google Gemini API Pricing (https://ai.google.dev/gemini-api/docs/pricing, 2026-12-28) & Groq Pricing (https://groq.com/pricing, 2026-12-28)"
@@ -510,7 +545,7 @@
           "node": "discover_homepage",
           "action": "crawl https://vapi.ai/ and discover links",
           "outcome": "200 OK; discovered 34 candidate URLs",
-          "duration_ms": 18241
+          "duration_ms": 13058
         },
         {
           "step": 2,
@@ -524,21 +559,21 @@
           "node": "crawl_pages",
           "action": "crawl 7 pages (round 1)",
           "outcome": "7/7 succeeded",
-          "duration_ms": 28968
+          "duration_ms": 20049
         },
         {
           "step": 4,
           "node": "preprocess_content",
           "action": "clean and budget 8 crawled pages",
-          "outcome": "8 docs, 3506 fmt tokens",
-          "duration_ms": 3511
+          "outcome": "8 docs, 3497 fmt tokens",
+          "duration_ms": 3545
         },
         {
           "step": 5,
           "node": "extract_intelligence",
           "action": "extract structured intelligence via LLM",
-          "outcome": "status=complete, tokens=4597",
-          "duration_ms": 3976
+          "outcome": "status=complete, tokens=4577",
+          "duration_ms": 2969
         },
         {
           "step": 6,
@@ -559,21 +594,21 @@
           "node": "crawl_pages",
           "action": "crawl 2 pages (round 2)",
           "outcome": "2/2 succeeded",
-          "duration_ms": 4550
+          "duration_ms": 3657
         },
         {
           "step": 9,
           "node": "preprocess_content",
           "action": "clean and budget 10 crawled pages",
-          "outcome": "10 docs, 4476 fmt tokens",
-          "duration_ms": 3293
+          "outcome": "10 docs, 4467 fmt tokens",
+          "duration_ms": 1361
         },
         {
           "step": 10,
           "node": "extract_intelligence",
           "action": "extract structured intelligence via LLM",
-          "outcome": "status=complete, tokens=5664",
-          "duration_ms": 2181
+          "outcome": "status=complete, tokens=5648",
+          "duration_ms": 12615
         },
         {
           "step": 11,
@@ -585,9 +620,9 @@
         {
           "step": 12,
           "node": "enrich_linkedin",
-          "action": "Tavily search (1 queries)",
-          "outcome": "enriched 0 LinkedIn profiles",
-          "duration_ms": 1730
+          "action": "Tavily search (3 queries)",
+          "outcome": "enriched 1 LinkedIn profiles",
+          "duration_ms": 3365
         },
         {
           "step": 13,
@@ -597,9 +632,10 @@
           "duration_ms": 0
         }
       ],
+      "warnings": [],
       "error": null,
-      "started_at": "2026-12-27T20:32:57.625720Z",
-      "completed_at": "2026-12-27T20:34:16.653356Z"
+      "started_at": "2026-12-28T09:56:33.378853Z",
+      "completed_at": "2026-12-28T09:57:34.546802Z"
     },
     {
       "domain": "supabase.com",
@@ -607,8 +643,8 @@
       "intelligence": {
         "company_name": "Supabase",
         "domain": "supabase.com",
-        "company_overview": "Supabase is a Postgres-based developer platform that provides authentication, databases, storage, and edge functions. It serves software developers and companies ranging from startups to global enterprises.",
-        "target_audience_icp": "Software developers, engineers, and organizations building applications that require scalable backend infrastructure, databases, and authentication.",
+        "company_overview": "Supabase provides an open-source Postgres developer platform that adds authentication, data APIs, edge functions, realtime data, storage, and vector embeddings. It serves developers and organizations building applications ranging from small websites to enterprise-scale systems.",
+        "target_audience_icp": "Developers, engineering teams, and enterprises looking for a scalable, open-source Postgres backend and development platform.",
         "contact_info": {
           "emails": [
             "legal@supabase.com",
@@ -620,9 +656,16 @@
           "emails_availability": "available",
           "contact_page_url": "https://supabase.com/contact-us"
         },
-        "leadership": [],
-        "leadership_availability": "confirmed_empty",
-        "confidence_score": 0.72,
+        "leadership": [
+          {
+            "name": "Paul Copplestone",
+            "role": "CEO and Co-Founder",
+            "linkedin_url": "https://www.linkedin.com/in/paulcopplestone",
+            "source_url": "https://supabase.com/events/supabase-ai-hackathon-at-y-combinator.md"
+          }
+        ],
+        "leadership_availability": "available",
+        "confidence_score": 1.0,
         "extraction_status": "complete",
         "sources": [
           {
@@ -766,13 +809,6 @@
             "source_type": "website"
           },
           {
-            "url": "https://supabase.com/dashboard/sign-in?returnTo=%2Fsupport%2Fnew",
-            "page_category": "contact",
-            "field_name": "llm_citation",
-            "excerpt": null,
-            "source_type": "website"
-          },
-          {
             "url": "https://supabase.com/",
             "page_category": "home",
             "field_name": "llm_citation",
@@ -806,22 +842,36 @@
             "field_name": "llm_citation",
             "excerpt": null,
             "source_type": "website"
+          },
+          {
+            "url": "https://supabase.com/events/supabase-ai-hackathon-at-y-combinator.md",
+            "page_category": "blog",
+            "field_name": "leadership",
+            "excerpt": "\\ ### Jury - YC partners - Ant Wilson - CTO and Co-Founder at Supabse - Paul Copplestone - CEO and Co-Founder at Supabase ### Prizes - Supabase credits and swag - Brunch with Supabase founders We enc",
+            "source_type": "tavily"
+          },
+          {
+            "url": "https://www.linkedin.com/in/paulcopplestone",
+            "page_category": "team",
+            "field_name": "leadership",
+            "excerpt": "https://www.linkedin.com/in/paulcopplestone \u2014 # Paul Copplestone Headline: CEO @ supabase.com. Go to supabase.com/careers for employment/recruiting. Current role: CEO & Co-Founder Seniority: C-Level, General Management Location: United States Experience: 10 years 5 months LinkedIn: \u00b7 37,582 followers Description: Web: Twitter: ## Experience - CEO & Co-Founder at Supabase (Jan 2020 to present) - CTO & Co-Founder at Nimbus For Work (Mar 2018 to Dec",
+            "source_type": "tavily"
           }
         ]
       },
-      "pages_discovered": 181,
+      "pages_discovered": 180,
       "pages_crawled": 10,
       "pages_visited": 10,
-      "duration_ms": 92244,
+      "duration_ms": 62995,
       "token_usage": {
         "provider": "gemini",
         "model": "gemini-3.5-flash-lite",
-        "prompt_tokens": 19328,
-        "completion_tokens": 602,
-        "total_tokens": 19930,
-        "llm_requests": 2,
-        "search_requests": 1,
-        "estimated_cost_usd": 0.0073034,
+        "prompt_tokens": 19245,
+        "completion_tokens": 585,
+        "total_tokens": 19830,
+        "llm_requests": 3,
+        "search_requests": 2,
+        "estimated_cost_usd": 0.007236,
         "estimated_search_cost_usd": null,
         "currency": "USD",
         "pricing_source": "Google Gemini API Pricing (https://ai.google.dev/gemini-api/docs/pricing, 2026-12-28) & Groq Pricing (https://groq.com/pricing, 2026-12-28)"
@@ -832,7 +882,7 @@
           "node": "discover_homepage",
           "action": "crawl https://supabase.com/ and discover links",
           "outcome": "200 OK; discovered 64 candidate URLs",
-          "duration_ms": 16206
+          "duration_ms": 10758
         },
         {
           "step": 2,
@@ -846,21 +896,21 @@
           "node": "crawl_pages",
           "action": "crawl 7 pages (round 1)",
           "outcome": "7/7 succeeded",
-          "duration_ms": 39684
+          "duration_ms": 27662
         },
         {
           "step": 4,
           "node": "preprocess_content",
           "action": "clean and budget 8 crawled pages",
           "outcome": "8 docs, 7980 fmt tokens",
-          "duration_ms": 3999
+          "duration_ms": 1986
         },
         {
           "step": 5,
           "node": "extract_intelligence",
           "action": "extract structured intelligence via LLM",
-          "outcome": "status=complete, tokens=9590",
-          "duration_ms": 8364
+          "outcome": "status=complete, tokens=9586",
+          "duration_ms": 4601
         },
         {
           "step": 6,
@@ -881,21 +931,21 @@
           "node": "crawl_pages",
           "action": "crawl 2 pages (round 2)",
           "outcome": "2/2 succeeded",
-          "duration_ms": 7379
+          "duration_ms": 10611
         },
         {
           "step": 9,
           "node": "preprocess_content",
           "action": "clean and budget 10 crawled pages",
-          "outcome": "10 docs, 8668 fmt tokens",
-          "duration_ms": 5382
+          "outcome": "10 docs, 8594 fmt tokens",
+          "duration_ms": 2261
         },
         {
           "step": 10,
           "node": "extract_intelligence",
           "action": "extract structured intelligence via LLM",
-          "outcome": "status=complete, tokens=10340",
-          "duration_ms": 2622
+          "outcome": "status=complete, tokens=10244",
+          "duration_ms": 2343
         },
         {
           "step": 11,
@@ -907,9 +957,9 @@
         {
           "step": 12,
           "node": "enrich_linkedin",
-          "action": "Tavily search (1 queries)",
-          "outcome": "enriched 0 LinkedIn profiles",
-          "duration_ms": 1364
+          "action": "Tavily search (2 queries)",
+          "outcome": "enriched 1 LinkedIn profiles",
+          "duration_ms": 2302
         },
         {
           "step": 13,
@@ -919,25 +969,26 @@
           "duration_ms": 0
         }
       ],
+      "warnings": [],
       "error": null,
-      "started_at": "2026-12-27T20:32:57.624327Z",
-      "completed_at": "2026-12-27T20:34:29.868490Z"
+      "started_at": "2026-12-28T09:56:33.377964Z",
+      "completed_at": "2026-12-28T09:57:36.373243Z"
     }
   ],
   "total_token_usage": {
     "provider": "gemini",
     "model": "gemini-3.5-flash-lite",
-    "prompt_tokens": 38394,
-    "completion_tokens": 1646,
-    "total_tokens": 40040,
-    "llm_requests": 5,
-    "search_requests": 5,
-    "estimated_cost_usd": 0.0156332,
+    "prompt_tokens": 38033,
+    "completion_tokens": 1623,
+    "total_tokens": 39656,
+    "llm_requests": 8,
+    "search_requests": 8,
+    "estimated_cost_usd": 0.0154674,
     "estimated_search_cost_usd": null,
     "currency": "USD",
     "pricing_source": "Google Gemini API Pricing (https://ai.google.dev/gemini-api/docs/pricing, 2026-12-28) & Groq Pricing (https://groq.com/pricing, 2026-12-28)"
   },
   "error": null,
-  "created_at": "2026-12-27T20:32:57.086171Z",
-  "updated_at": "2026-12-27T20:34:30.028893Z"
+  "created_at": "2026-12-28T09:56:32.937293Z",
+  "updated_at": "2026-12-28T09:57:36.476089Z"
 }

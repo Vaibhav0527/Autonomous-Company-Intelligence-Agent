@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
 
+// Keep offline test runs independent of third-party font availability.
+test.beforeEach(async ({ page }) => {
+  await page.route("https://fonts.googleapis.com/**", (route) =>
+    route.fulfill({ contentType: "text/css", body: "" }));
+});
+
 const JOB_1 = "job-11111111-1111-1111-1111-111111111111";
 const JOB_2 = "job-22222222-2222-2222-2222-222222222222";
 const JOB_CREATED = "job-33333333-3333-3333-3333-333333333333";

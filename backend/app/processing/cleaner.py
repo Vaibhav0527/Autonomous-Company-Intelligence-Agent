@@ -197,7 +197,9 @@ def _extract_leadership_relationships(soup: BeautifulSoup, base_url: str) -> lis
     seen: set[str] = set()
 
     # Check leaf-most card containers first so outer wrappers don't swallow individual cards.
-    candidates = leadership_soup.find_all(["p", "li", "tr", "article", "div", "section"])
+    candidates = leadership_soup.find_all(
+        ["p", "li", "tr", "figcaption", "article", "div", "section"]
+    )
     for container in candidates:
         if not isinstance(container, Tag):
             continue
@@ -224,6 +226,19 @@ def _extract_leadership_relationships(soup: BeautifulSoup, base_url: str) -> lis
         if key not in seen:
             seen.add(key)
             snippets.append(entry)
+
+    # Also inspect visible image alt captions in non-testimonial regions.
+    for img in leadership_soup.find_all("img", alt=True):
+        if not isinstance(img, Tag):
+            continue
+        alt_text = " ".join(str(img.get("alt") or "").split())
+        if not (10 <= len(alt_text) <= 200) or any(q in alt_text for q in ('"', "“", "”")):
+            continue
+        if _LEADERSHIP_ROLE_RE.search(alt_text) and _PERSON_NAME_RE.search(alt_text):
+            key = alt_text.lower()
+            if key not in seen:
+                seen.add(key)
+                snippets.append(alt_text)
 
     return snippets[:25]
 

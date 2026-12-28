@@ -1,6 +1,7 @@
 """Tavily external search integration for missing founder/leadership LinkedIn profiles."""
 
 import asyncio
+import inspect
 import re
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -62,7 +63,13 @@ _NON_PERSON_WORDS = frozenset(
 class SearchClient(Protocol):
     """Protocol for external web search clients."""
 
-    async def search(self, query: str, *, max_results: int = 5) -> list[dict[str, Any]]:
+    async def search(
+        self,
+        query: str,
+        *,
+        max_results: int = 5,
+        include_domains: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
         """Execute a web search and return result dicts with url, title, content."""
         ...
 
@@ -74,9 +81,16 @@ class TavilySearchClient:
         self._api_key = api_key
         self._timeout_s = timeout_s
 
-    async def search(self, query: str, *, max_results: int = 5) -> list[dict[str, Any]]:
+    async def search(
+        self,
+        query: str,
+        *,
+        max_results: int = 5,
+        include_domains: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
         from tavily import TavilyClient
 
+        domains_filter = include_domains if include_domains is not None else ["linkedin.com"]
         client = TavilyClient(api_key=self._api_key)
         response = await asyncio.wait_for(
             asyncio.to_thread(
@@ -84,7 +98,7 @@ class TavilySearchClient:
                 query=query,
                 search_depth="basic",
                 max_results=max_results,
-                include_domains=["linkedin.com"],
+                include_domains=domains_filter,
             ),
             timeout=self._timeout_s,
         )
@@ -247,7 +261,53 @@ async def enrich_missing_linkedin_profiles(
             continue
 
         best_url, (_, best_excerpt) = ranked[0]
-        updated_members[idx] = member.model_copy(update={"linkedin_url": best_url})
+        # When role was previously missing, recover verified target-company role from title.
+        updated_role = member.role
+        if not updated_role:
+            best_item = next(
+                (
+                    it
+                    for it in results
+                    if _canonical_linkedin_profile(str(it.get("url") or "")) == best_url
+                ),
+                None,
+            )
+            if best_item is not None:
+                title_parts = re.split(
+                    r"\s+[-–|]\s+", str(best_item.get("title") or ""), maxsplit=2
+                )
+                headline = title_parts[1].strip() if len(title_parts) > 1 else ""
+                if (
+                    headline
+                    and len(headline) <= 80
+                    and _LEADERSHIP_ROLE_RE.search(headline)
+                    and not _NON_LEADERSHIP_ROLE_RE.search(headline)
+                ):
+                    domain_root = intelligence.domain.split(".", 1)[0].lower()
+                    comp_lower = (
+                        intelligence.company_name.strip().lower()
+                        if intelligence.company_name
+                        else ""
+                    )
+                    at_other = False
+                    for org_match in _AT_OTHER_ORG_RE.finditer(headline):
+                        org_name = org_match.group(1).strip().lower()
+                        if (
+                            org_name
+                            and org_name != domain_root
+                            and (
+                                not comp_lower
+                                or (comp_lower not in org_name and org_name not in comp_lower)
+                            )
+                        ):
+                            at_other = True
+                            break
+                    if not at_other:
+                        updated_role = headline
+
+        updated_members[idx] = member.model_copy(
+            update={"linkedin_url": best_url, "role": updated_role}
+        )
         profiles_enriched += 1
         added_evidence.append(
             SourceEvidence(
@@ -364,13 +424,106 @@ def _extract_discovered_leader(
     return member, score, excerpt
 
 
+_OFFICIAL_NAME_ROLE_RE = re.compile(
+    r"\b([A-Z][a-zA-Z'\-]+(?:\s+[A-Z][a-zA-Z'\-]+){1,2})"
+    r"(?:\s*,\s*|\s+[-–]\s+|\s+is\s+(?:the\s+)?|\s+(?=(?:Founder|CEO|CTO|Co-Founder)\b))"
+    r"((?i:Co-?Founder(?:\s*(?:&|and)\s*(?:CEO|CTO|COO|CPO|President))?|"
+    r"Founder(?:\s*(?:&|and)\s*(?:CEO|CTO|COO|CPO|President))?|"
+    r"CEO(?:\s*(?:&|and)\s*Co-?Founder)?|"
+    r"CTO(?:\s*(?:&|and)\s*Co-?Founder)?|"
+    r"Chief\s+Executive\s+Officer))",
+)
+_ROLE_THEN_NAME_RE = re.compile(
+    r"\b((?:Co-?Founders?|Founders?|CEO|CTO|Chief\s+Executive\s+Officer))"
+    r"(?:\s*[:\-]\s*|\s+)"
+    r"([A-Z][a-zA-Z'\-]+(?:\s+[A-Z][a-zA-Z'\-]+){1,2})",
+)
+_EXCLUDED_OFFICIAL_PATHS = (
+    "/customers",
+    "/case-studies",
+    "/testimonials",
+    "/showcase",
+    "/investors",
+)
+
+
+def _extract_official_domain_leaders(
+    results: list[dict[str, Any]],
+    *,
+    company_name: str | None,
+    domain: str,
+) -> list[tuple[LeadershipMember, str, str]]:
+    """Extract verified founder/executive identities from official company domain results."""
+    domain_root = domain.split(".", 1)[0].lower()
+    comp_lower = company_name.strip().lower() if company_name else ""
+    found: dict[str, tuple[LeadershipMember, str, str]] = {}
+
+    for item in results:
+        raw_url = str(item.get("url") or "").strip()
+        parsed = urlparse(raw_url)
+        host = (parsed.hostname or "").lower().removeprefix("www.")
+        if not host or (host != domain and not host.endswith(f".{domain}")):
+            continue
+        if any(seg in parsed.path.lower() for seg in _EXCLUDED_OFFICIAL_PATHS):
+            continue
+
+        title = str(item.get("title") or "").strip()
+        content = str(item.get("content") or "").strip()
+        text = f"{title}\n{content}"
+        text_lower = text.lower()
+        if not ((comp_lower and comp_lower in text_lower) or domain_root in text_lower):
+            continue
+
+        # A first-party conference page may list executives from many companies.
+        labels = {domain_root, comp_lower} - {""}
+        organization = "|".join(re.escape(label) for label in labels)
+        matches = [
+            (m, m[1], m[2]) for m in _OFFICIAL_NAME_ROLE_RE.finditer(text)
+        ] + [(m, m[2], m[1]) for m in _ROLE_THEN_NAME_RE.finditer(text)]
+        for match, name_raw, role_raw in matches:
+            tokens = name_raw.split()
+            if not 2 <= len(tokens) <= 3:
+                continue
+            if any(tok.lower() in _NON_PERSON_WORDS for tok in tokens):
+                continue
+            if any(label in name_raw.lower() for label in labels):
+                continue
+            start = max(text.rfind(ch, 0, match.start()) for ch in ".;\n") + 1
+            before = text[start:match.start()].lower()
+            after = text[match.end():].lower()
+            affiliation = re.match(r"[ \t]*(?:(?:at|of|for)\b|@|,)[ \t]+", after)
+            if affiliation and not re.match(r"(?:and|who|is|will)\b", after[affiliation.end():]):
+                if not re.match(rf"(?:{organization})\b", after[affiliation.end():]):
+                    continue
+            elif not re.search(
+                rf"\b(?:{organization})(?:'s)?\s+(?:(?:was\s+)?(?:started|founded)\s+by\s+)?$",
+                before,
+            ) and not re.search(
+                rf"\b(?:{organization})\s+(?:was\s+)?(?:started|founded)\s+by\b", before
+            ) and not re.search(r"\bour\s*$", before):
+                continue
+            context = text[max(start, match.start() - 90):match.end()]
+            if _NON_LEADERSHIP_ROLE_RE.search(context) or re.search(
+                r"\b(?:former|previous|ex)[ -]", context, re.I
+            ):
+                continue
+            excerpt = " ".join(text[max(start, match.start() - 90):match.end() + 90].split())
+            found.setdefault(
+                name_raw.lower(),
+                (LeadershipMember(name=name_raw, role=role_raw, source_url=raw_url),
+                 raw_url, excerpt),
+            )
+
+    return list(found.values())[:5]
+
+
 async def discover_leadership_via_tavily(
     intelligence: CompanyIntelligence,
     search_client: SearchClient | None,
     *,
     max_searches: int = 2,
 ) -> TavilyEnrichmentResult:
-    """Discover missing founder/executive identities and LinkedIn URLs via Tavily."""
+    """Discover missing founder/executive identities from official domain, then LinkedIn."""
     if search_client is None or intelligence.leadership or max_searches <= 0:
         return TavilyEnrichmentResult(
             intelligence=intelligence,
@@ -379,9 +532,69 @@ async def discover_leadership_via_tavily(
         )
 
     company_label = intelligence.company_name or intelligence.domain.split(".", 1)[0]
-    query = f'"{company_label}" (founder OR "co-founder" OR CEO) site:linkedin.com/in'
+    search_requests = 0
 
-    search_requests = 1
+    # Stage 1: Official company domain search (blogs, press, about, announcements).
+    official_query = f'"{company_label}" (founder OR "co-founder" OR CEO OR CTO OR "founded by")'
+    sig = inspect.signature(search_client.search)
+    official_results: list[dict[str, Any]] = []
+    if "include_domains" in sig.parameters:
+        search_requests += 1
+        try:
+            official_results = await search_client.search(
+                official_query,
+                max_results=5,
+                include_domains=[intelligence.domain],
+            )
+        except Exception as exc:
+            logger.warning(
+                "Tavily official-domain search failed gracefully",
+                extra={"domain": intelligence.domain, "error": str(exc)},
+            )
+
+    official_leaders = _extract_official_domain_leaders(
+        official_results,
+        company_name=intelligence.company_name,
+        domain=intelligence.domain,
+    )
+    if official_leaders:
+        members = [m for m, _, _ in official_leaders]
+        added_evidence = [
+            SourceEvidence(
+                url=src_url,
+                page_category=PageCategory.BLOG,
+                field_name="leadership",
+                excerpt=excerpt,
+                source_type="tavily",
+            )
+            for _, src_url, excerpt in official_leaders
+        ]
+        new_intel = intelligence.model_copy(
+            update={
+                "leadership": members,
+                "leadership_availability": FieldAvailability.AVAILABLE,
+                "sources": [*intelligence.sources, *added_evidence],
+            }
+        )
+        return TavilyEnrichmentResult(
+            intelligence=new_intel,
+            search_requests=search_requests,
+            profiles_enriched=0,
+            estimated_search_cost_usd=None,
+            added_evidence=added_evidence,
+        )
+
+    if search_requests >= max_searches:
+        return TavilyEnrichmentResult(
+            intelligence=intelligence,
+            search_requests=search_requests,
+            profiles_enriched=0,
+            estimated_search_cost_usd=None,
+        )
+
+    # Stage 2: Fallback LinkedIn profile discovery when official domain yielded none.
+    query = f'"{company_label}" (founder OR "co-founder" OR CEO) site:linkedin.com/in'
+    search_requests += 1
     try:
         results = await search_client.search(query, max_results=5)
     except Exception as exc:

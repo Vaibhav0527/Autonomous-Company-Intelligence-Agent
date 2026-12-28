@@ -490,6 +490,36 @@ def _has_company_affiliation(
     return False
 
 
+_SHARED_FOUNDER_PHRASE_RE = re.compile(
+    r"\b(?:co-?founders|founders|founded\s+by|started\s+by)\b",
+    re.IGNORECASE,
+)
+
+
+def _shared_founder_context_for_clause(
+    line: str,
+    full_name_lower: str,
+    others: set[str],
+) -> str | None:
+    """Share a founder label only across a contiguous list of named people."""
+    names = sorted({full_name_lower, *others}, key=len, reverse=True)
+    people = "|".join(re.escape(name) for name in names if name)
+    for match in _SHARED_FOUNDER_PHRASE_RE.finditer(line):
+        tail = line[match.end():].lstrip(" :-")
+        listed: set[str] = set()
+        while person := re.match(rf"(?:{people})\b", tail):
+            listed.add(person.group())
+            tail = tail[person.end():]
+            separator = re.match(r"(?:,\s*(?:and\s+)?|\s+(?:and|&)\s+)", tail)
+            if not separator:
+                break
+            tail = tail[separator.end():]
+        if full_name_lower in listed and len(listed) > 1:
+            role = "co-founder" if match.group().lower().startswith("co") else "founder"
+            return f"{full_name_lower} - {role}"
+    return None
+
+
 def _find_person_contexts(
     full_name_lower: str,
     evidence_entries: list[_EvidenceEntry] | list[str],
@@ -537,6 +567,11 @@ def _find_person_contexts(
         if bounded:
             contexts.extend(bounded)
             matched_entries.append(entry)
+        shared_ctx = _shared_founder_context_for_clause(line, full_name_lower, others)
+        if shared_ctx:
+            contexts.append(shared_ctx)
+            if entry not in matched_entries:
+                matched_entries.append(entry)
 
     if matched_entries and domain and not _has_company_affiliation(
         matched_entries,

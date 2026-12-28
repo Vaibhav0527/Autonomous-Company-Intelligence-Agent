@@ -22,9 +22,15 @@ build/
 
 # Database & Outputs
 outputs/*.json
+outputs/*.csv
 outputs/*.db
+outputs/*.db-shm
+outputs/*.db-wal
 outputs/*.sqlite
+outputs/screenshots/
 *.db
+*.db-shm
+*.db-wal
 *.sqlite
 *.sqlite3
 !outputs/.gitkeep
@@ -35,6 +41,10 @@ frontend/dist/
 frontend/.vite/
 frontend/playwright-report/
 frontend/test-results/
+*.tsbuildinfo
+
+# Local Agent / Tooling
+.tokenshield/
 
 # IDE / OS
 .vscode/

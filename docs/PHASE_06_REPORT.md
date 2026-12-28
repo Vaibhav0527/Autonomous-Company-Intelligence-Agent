@@ -10,47 +10,47 @@
 Phase 6 turns LeadScope into a persistent, real-time local-first FastAPI service while keeping the CLI (`main.py`) and API on the exact same LangGraph + Playwright + Gemini/Groq + Tavily pipeline:
 
 - **Remaining Phase 5.2 Corrections:**
-  - **Shared Per-Domain LLM Request Budget:** Added `LLMRequestBudget` in [`backend/app/intelligence/llm_client.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/llm_client.py), wired through [`backend/app/intelligence/extractor.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/extractor.py) and [`backend/app/agents/research_graph.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/agents/research_graph.py), so internal provider retries (e.g. 503/429), JSON repair retries, and adaptive rounds all share one per-domain budget and preserve attempted request counts on failure.
-  - **Confidence Calibration:** Updated [`backend/app/intelligence/confidence.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/confidence.py) to factor in leadership role coverage and LinkedIn profile coverage (preventing `1.0` scores when roles or personal LinkedIn URLs are missing).
+  - **Shared Per-Domain LLM Request Budget:** Added `LLMRequestBudget` in [`backend/app/intelligence/llm_client.py`](../backend/app/intelligence/llm_client.py), wired through [`backend/app/intelligence/extractor.py`](../backend/app/intelligence/extractor.py) and [`backend/app/agents/research_graph.py`](../backend/app/agents/research_graph.py), so internal provider retries (e.g. 503/429), JSON repair retries, and adaptive rounds all share one per-domain budget and preserve attempted request counts on failure.
+  - **Confidence Calibration:** Updated [`backend/app/intelligence/confidence.py`](../backend/app/intelligence/confidence.py) to factor in leadership role coverage and LinkedIn profile coverage (preventing `1.0` scores when roles or personal LinkedIn URLs are missing).
 - **SQLite Persistence & Safe Migrations:**
-  - Extended [`backend/app/database/models.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/database/models.py) with normalized tables: `research_jobs`, `company_results`, `company_emails`, `leadership_members`, `source_evidence`, and `agent_events`.
-  - Enabled SQLite WAL mode, `busy_timeout=5000`, foreign keys, and safe column-level `_migrate_sqlite_schema()` in [`backend/app/database/session.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/database/session.py).
-  - Implemented transaction-safe [`backend/app/database/repository.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/database/repository.py) with incremental per-domain persistence, startup `recover_interrupted_jobs()`, paginated/filterable history, company detail hydration, and real SQLite-backed analytics.
+  - Extended [`backend/app/database/models.py`](../backend/app/database/models.py) with normalized tables: `research_jobs`, `company_results`, `company_emails`, `leadership_members`, `source_evidence`, and `agent_events`.
+  - Enabled SQLite WAL mode, `busy_timeout=5000`, foreign keys, and safe column-level `_migrate_sqlite_schema()` in [`backend/app/database/session.py`](../backend/app/database/session.py).
+  - Implemented transaction-safe [`backend/app/database/repository.py`](../backend/app/database/repository.py) with incremental per-domain persistence, startup `recover_interrupted_jobs()`, paginated/filterable history, company detail hydration, and real SQLite-backed analytics.
 - **Job Manager, SSE & Exports:**
-  - [`backend/app/services/job_manager.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/services/job_manager.py): Single-process async job manager bounded by `MAX_CONCURRENT_JOBS` and `MAX_CONCURRENT_DOMAINS`, with duplicate active job protection (`409`), cancellation (`POST /api/research/{job_id}/cancel`), failed-domain-only retry (`POST /api/research/{job_id}/retry`), and graceful lifespan shutdown.
-  - [`backend/app/services/event_bus.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/services/event_bus.py): SQLite-backed pub/sub `EventBus` supporting `Last-Event-ID` / `last_event_id` replay, multi-subscriber fan-out, 15s heartbeats, and disconnect safety without cancelling background jobs.
-  - [`backend/app/services/export_service.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/services/export_service.py): UTF-8 JSON and formula-injection-safe CSV (`=`, `+`, `-`, `@`, `\t`, `\r` prefixed with `'`) downloads.
+  - [`backend/app/services/job_manager.py`](../backend/app/services/job_manager.py): Single-process async job manager bounded by `MAX_CONCURRENT_JOBS` and `MAX_CONCURRENT_DOMAINS`, with duplicate active job protection (`409`), cancellation (`POST /api/research/{job_id}/cancel`), failed-domain-only retry (`POST /api/research/{job_id}/retry`), and graceful lifespan shutdown.
+  - [`backend/app/services/event_bus.py`](../backend/app/services/event_bus.py): SQLite-backed pub/sub `EventBus` supporting `Last-Event-ID` / `last_event_id` replay, multi-subscriber fan-out, 15s heartbeats, and disconnect safety without cancelling background jobs.
+  - [`backend/app/services/export_service.py`](../backend/app/services/export_service.py): UTF-8 JSON and formula-injection-safe CSV (`=`, `+`, `-`, `@`, `\t`, `\r` prefixed with `'`) downloads.
 - **Frontend Integration Contract (Pre-Phase 7):**
-  - Updated [`frontend/src/types/intelligence.ts`](file:///d:/myproject/SoftwareBrio_assisment/frontend/src/types/intelligence.ts), [`frontend/src/services/api.ts`](file:///d:/myproject/SoftwareBrio_assisment/frontend/src/services/api.ts), and created [`frontend/src/services/sse.ts`](file:///d:/myproject/SoftwareBrio_assisment/frontend/src/services/sse.ts), [`docs/API_REFERENCE.md`](file:///d:/myproject/SoftwareBrio_assisment/docs/API_REFERENCE.md), and [`docs/FRONTEND_INTEGRATION.md`](file:///d:/myproject/SoftwareBrio_assisment/docs/FRONTEND_INTEGRATION.md).
+  - Updated [`frontend/src/types/intelligence.ts`](../frontend/src/types/intelligence.ts), [`frontend/src/services/api.ts`](../frontend/src/services/api.ts), and created [`frontend/src/services/sse.ts`](../frontend/src/services/sse.ts), [`docs/API_REFERENCE.md`](API_REFERENCE.md), and [`docs/FRONTEND_INTEGRATION.md`](FRONTEND_INTEGRATION.md).
 
 ---
 
 ## 2. Files Created and Modified
 
 - **Created:**
-  - [`backend/app/database/repository.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/database/repository.py)
-  - [`backend/app/schemas/api.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/schemas/api.py)
-  - [`backend/app/services/event_bus.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/services/event_bus.py)
-  - [`backend/app/services/export_service.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/services/export_service.py)
-  - [`backend/app/services/job_manager.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/services/job_manager.py)
-  - [`backend/app/api/routes/research.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/api/routes/research.py)
-  - [`backend/app/api/routes/history.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/api/routes/history.py)
-  - [`backend/app/api/routes/companies.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/api/routes/companies.py)
-  - [`backend/app/api/routes/analytics.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/api/routes/analytics.py)
-  - [`frontend/src/services/sse.ts`](file:///d:/myproject/SoftwareBrio_assisment/frontend/src/services/sse.ts)
-  - [`docs/API_REFERENCE.md`](file:///d:/myproject/SoftwareBrio_assisment/docs/API_REFERENCE.md)
-  - [`docs/FRONTEND_INTEGRATION.md`](file:///d:/myproject/SoftwareBrio_assisment/docs/FRONTEND_INTEGRATION.md)
-  - [`backend/tests/test_phase6_api_and_persistence.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/tests/test_phase6_api_and_persistence.py)
-  - [`backend/tests/test_phase6_sse_and_budgets.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/tests/test_phase6_sse_and_budgets.py)
+  - [`backend/app/database/repository.py`](../backend/app/database/repository.py)
+  - [`backend/app/schemas/api.py`](../backend/app/schemas/api.py)
+  - [`backend/app/services/event_bus.py`](../backend/app/services/event_bus.py)
+  - [`backend/app/services/export_service.py`](../backend/app/services/export_service.py)
+  - [`backend/app/services/job_manager.py`](../backend/app/services/job_manager.py)
+  - [`backend/app/api/routes/research.py`](../backend/app/api/routes/research.py)
+  - [`backend/app/api/routes/history.py`](../backend/app/api/routes/history.py)
+  - [`backend/app/api/routes/companies.py`](../backend/app/api/routes/companies.py)
+  - [`backend/app/api/routes/analytics.py`](../backend/app/api/routes/analytics.py)
+  - [`frontend/src/services/sse.ts`](../frontend/src/services/sse.ts)
+  - [`docs/API_REFERENCE.md`](API_REFERENCE.md)
+  - [`docs/FRONTEND_INTEGRATION.md`](FRONTEND_INTEGRATION.md)
+  - [`backend/tests/test_phase6_api_and_persistence.py`](../backend/tests/test_phase6_api_and_persistence.py)
+  - [`backend/tests/test_phase6_sse_and_budgets.py`](../backend/tests/test_phase6_sse_and_budgets.py)
 - **Modified:**
-  - [`backend/app/core/config.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/core/config.py), [`backend/app/core/exceptions.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/core/exceptions.py)
-  - [`backend/app/schemas/common.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/schemas/common.py)
-  - [`backend/app/intelligence/llm_client.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/llm_client.py), [`backend/app/intelligence/extractor.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/extractor.py), [`backend/app/intelligence/confidence.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/intelligence/confidence.py)
-  - [`backend/app/agents/research_graph.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/agents/research_graph.py)
-  - [`backend/app/database/models.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/database/models.py), [`backend/app/database/session.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/database/session.py)
-  - [`backend/app/api/app.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/api/app.py), [`backend/app/api/routes/health.py`](file:///d:/myproject/SoftwareBrio_assisment/backend/app/api/routes/health.py)
-  - [`frontend/src/types/intelligence.ts`](file:///d:/myproject/SoftwareBrio_assisment/frontend/src/types/intelligence.ts), [`frontend/src/services/api.ts`](file:///d:/myproject/SoftwareBrio_assisment/frontend/src/services/api.ts)
-  - [`docs/ARCHITECTURE.md`](file:///d:/myproject/SoftwareBrio_assisment/docs/ARCHITECTURE.md), [`README.md`](file:///d:/myproject/SoftwareBrio_assisment/README.md)
+  - [`backend/app/core/config.py`](../backend/app/core/config.py), [`backend/app/core/exceptions.py`](../backend/app/core/exceptions.py)
+  - [`backend/app/schemas/common.py`](../backend/app/schemas/common.py)
+  - [`backend/app/intelligence/llm_client.py`](../backend/app/intelligence/llm_client.py), [`backend/app/intelligence/extractor.py`](../backend/app/intelligence/extractor.py), [`backend/app/intelligence/confidence.py`](../backend/app/intelligence/confidence.py)
+  - [`backend/app/agents/research_graph.py`](../backend/app/agents/research_graph.py)
+  - [`backend/app/database/models.py`](../backend/app/database/models.py), [`backend/app/database/session.py`](../backend/app/database/session.py)
+  - [`backend/app/api/app.py`](../backend/app/api/app.py), [`backend/app/api/routes/health.py`](../backend/app/api/routes/health.py)
+  - [`frontend/src/types/intelligence.ts`](../frontend/src/types/intelligence.ts), [`frontend/src/services/api.ts`](../frontend/src/services/api.ts)
+  - [`docs/ARCHITECTURE.md`](ARCHITECTURE.md), [`README.md`](../README.md)
 
 ---
 
